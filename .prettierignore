@@ -2,5 +2,14 @@ node_modules/
 dist/
 .expo/
 web-build/
+.agents/
+.claude/
+.codex/
+.windsurf/
+openspec/changes/**
+openspec/specs/**
+!openspec/changes/improve-onboarding-guide/**
+android/build/
+android/**/build/
 pnpm-lock.yaml
 *.tsbuildinfo
