@@ -42,8 +42,12 @@ export const AlbumCard = memo(function AlbumCard({
   const coverUri = useMemo(() => resolveAlbumCoverUri(album, getFileById), [album, getFileById]);
 
   return (
-    <Pressable onLongPress={onLongPress}>
-      <PressableFeedback onPress={onPress}>
+    <Pressable
+      testID={`e2e-item-tabs__gallery-album-${album.id}`}
+      onPress={onPress}
+      onLongPress={onLongPress}
+    >
+      <PressableFeedback>
         <PressableFeedback.Highlight />
         <Card variant="secondary" style={cardWidth != null ? { width: cardWidth } : undefined}>
           <Card.Header className="p-0">
@@ -83,6 +87,7 @@ export const AlbumCard = memo(function AlbumCard({
               {onActionPress && (
                 <View className="absolute right-1 bottom-1">
                   <Button
+                    testID={`e2e-action-tabs__gallery-album-action-${album.id}`}
                     size="sm"
                     variant="ghost"
                     isIconOnly

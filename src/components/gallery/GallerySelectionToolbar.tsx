@@ -39,7 +39,12 @@ export function GallerySelectionToolbar({
         {selectedCount} {t("album.selected")}
       </Text>
       <View className="flex-row gap-1">
-        <Button size="sm" variant="outline" onPress={onSelectAllToggle}>
+        <Button
+          testID="e2e-action-tabs__gallery-select-all"
+          size="sm"
+          variant="outline"
+          onPress={onSelectAllToggle}
+        >
           <Ionicons
             name={allDisplaySelected ? "checkmark-done-outline" : "checkmark-outline"}
             size={12}
@@ -51,16 +56,29 @@ export function GallerySelectionToolbar({
             </Button.Label>
           )}
         </Button>
-        <Button size="sm" variant="outline" onPress={onAddToAlbum} isDisabled={selectedCount === 0}>
+        <Button
+          testID="e2e-action-tabs__gallery-open-add-to-album"
+          size="sm"
+          variant="outline"
+          onPress={onAddToAlbum}
+          isDisabled={selectedCount === 0}
+        >
           <Ionicons name="albums-outline" size={12} color={mutedColor} />
           {!isLandscape && (
             <Button.Label className="text-[10px]">{t("gallery.addToAlbum")}</Button.Label>
           )}
         </Button>
-        <Button size="sm" variant="outline" onPress={onBatchTag} isDisabled={selectedCount === 0}>
+        <Button
+          testID="e2e-action-tabs__gallery-open-batch-tag"
+          size="sm"
+          variant="outline"
+          onPress={onBatchTag}
+          isDisabled={selectedCount === 0}
+        >
           <Ionicons name="pricetag-outline" size={12} color={mutedColor} />
         </Button>
         <Button
+          testID="e2e-action-tabs__gallery-open-batch-rename"
           size="sm"
           variant="outline"
           onPress={onBatchRename}
@@ -78,6 +96,7 @@ export function GallerySelectionToolbar({
           <Ionicons name="git-compare-outline" size={12} color={mutedColor} />
         </Button>
         <Button
+          testID="e2e-action-tabs__gallery-batch-delete"
           size="sm"
           variant="outline"
           onPress={onBatchDelete}
@@ -85,7 +104,12 @@ export function GallerySelectionToolbar({
         >
           <Ionicons name="trash-outline" size={12} color={dangerColor} />
         </Button>
-        <Button size="sm" variant="outline" onPress={onExitSelection}>
+        <Button
+          testID="e2e-action-tabs__gallery-exit-selection"
+          size="sm"
+          variant="outline"
+          onPress={onExitSelection}
+        >
           <Ionicons name="close-outline" size={14} color={mutedColor} />
         </Button>
       </View>

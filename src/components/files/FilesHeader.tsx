@@ -1,4 +1,4 @@
-import { View, Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Separator, useThemeColor } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "../../i18n/useI18n";
@@ -11,6 +11,7 @@ interface FilesHeaderProps {
   storageSize: number;
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  onOpenStorageAnalytics: () => void;
   isLandscape: boolean;
 }
 
@@ -20,6 +21,7 @@ export function FilesHeader({
   storageSize,
   searchQuery,
   onSearchChange,
+  onOpenStorageAnalytics,
   isLandscape,
 }: FilesHeaderProps) {
   const { t } = useI18n();
@@ -42,14 +44,19 @@ export function FilesHeader({
         </Text>
       </View>
 
-      {totalCount > 0 && !isLandscape && (
-        <View className="flex-row items-center gap-2 rounded-lg bg-surface-secondary px-3 py-2">
+      {totalCount > 0 && (
+        <Pressable
+          testID="files-open-storage-analytics"
+          accessibilityRole="button"
+          onPress={onOpenStorageAnalytics}
+          className="flex-row items-center gap-2 rounded-lg bg-surface-secondary px-3 py-2"
+        >
           <Ionicons name="server-outline" size={14} color={mutedColor} />
-          <Text className="text-xs text-muted">
+          <Text className={isLandscape ? "text-[10px] text-muted" : "text-xs text-muted"}>
             {t("files.storageUsed")}: {formatFileSize(storageSize)} ·{" "}
             {t("files.filesCount", { count: totalCount })}
           </Text>
-        </View>
+        </Pressable>
       )}
 
       <Separator />

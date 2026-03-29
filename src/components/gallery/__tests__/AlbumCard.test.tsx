@@ -120,4 +120,17 @@ describe("AlbumCard", () => {
 
     expect(screen.getByText("0 images")).toBeTruthy();
   });
+
+  it("exposes stable e2e selectors for album press and action press", () => {
+    const onPress = jest.fn();
+    const onActionPress = jest.fn();
+
+    render(<AlbumCard album={makeAlbum()} onPress={onPress} onActionPress={onActionPress} />);
+
+    fireEvent.press(screen.getByTestId("e2e-item-tabs__gallery-album-album-1"));
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-album-action-album-1"));
+
+    expect(onPress).toHaveBeenCalled();
+    expect(onActionPress).toHaveBeenCalled();
+  });
 });

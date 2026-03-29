@@ -149,4 +149,23 @@ describe("AlbumsTabContent", () => {
     fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-open-create-album"));
     expect(onCreateAlbum).toHaveBeenCalled();
   });
+
+  it("calls onCreateSmartAlbum and onFindDuplicates from stable e2e selectors", () => {
+    const onCreateSmartAlbum = jest.fn();
+    const onFindDuplicates = jest.fn();
+
+    render(
+      <AlbumsTabContent
+        {...defaultProps}
+        onCreateSmartAlbum={onCreateSmartAlbum}
+        onFindDuplicates={onFindDuplicates}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-open-smart-album"));
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-open-duplicates"));
+
+    expect(onCreateSmartAlbum).toHaveBeenCalled();
+    expect(onFindDuplicates).toHaveBeenCalled();
+  });
 });

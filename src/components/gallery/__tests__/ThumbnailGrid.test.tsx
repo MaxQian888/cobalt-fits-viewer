@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ThumbnailGrid } from "../ThumbnailGrid";
 import type { FitsMetadata } from "../../../lib/fits/types";
 
@@ -163,6 +163,17 @@ describe("ThumbnailGrid selection", () => {
     const img2 = screen.getByTestId("expo-image-f2");
     expect(img1).toBeTruthy();
     expect(img2).toBeTruthy();
+  });
+
+  it("exposes stable e2e selectors for file tiles", () => {
+    const onPress = jest.fn();
+    render(<ThumbnailGrid files={[baseFile]} columns={1} onPress={onPress} />);
+
+    act(() => {
+      fireEvent.press(screen.getByTestId("e2e-item-tabs__gallery-file-f1"));
+    });
+
+    expect(onPress).toHaveBeenCalledWith(baseFile);
   });
 });
 

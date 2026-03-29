@@ -301,7 +301,7 @@ describe("QuickLookModal", () => {
 
     render(
       <QuickLookModal
-        visible
+        visible={false}
         file={baseFile}
         onClose={jest.fn()}
         onOpenViewer={jest.fn()}

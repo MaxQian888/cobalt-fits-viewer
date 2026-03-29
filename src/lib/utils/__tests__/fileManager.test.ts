@@ -7,6 +7,7 @@ import {
   listImportedImageFiles,
   getStorageStats,
   scanDirectoryForSupportedImages,
+  computeRelativeDirFromUris,
   sanitizeFilename,
   formatFileSize,
   importFile,
@@ -506,5 +507,33 @@ describe("safeCopyAndDelete via moveFileToTrash", () => {
     const result = moveFileToTrash("file:///document/fits_files/gone.fits", "gone.fits");
     expect(result.success).toBe(false);
     expect(result.error).toBeTruthy();
+  });
+});
+
+describe("computeRelativeDirFromUris", () => {
+  it("returns empty string when file is directly under root", () => {
+    expect(computeRelativeDirFromUris("file:///picked", "file:///picked/a.fits")).toBe("");
+  });
+
+  it("computes a single-level relative directory", () => {
+    expect(computeRelativeDirFromUris("file:///picked", "file:///picked/session1/a.fits")).toBe(
+      "session1",
+    );
+  });
+
+  it("computes a multi-level relative directory", () => {
+    expect(
+      computeRelativeDirFromUris("file:///picked/", "file:///picked/session1/lights/a.fits"),
+    ).toBe("session1/lights");
+  });
+
+  it("decodes URI segments when they are URL-encoded", () => {
+    expect(
+      computeRelativeDirFromUris("file:///picked/", "file:///picked/Session%201/Lights/a.fits"),
+    ).toBe("Session 1/Lights");
+  });
+
+  it("returns empty string when file is outside root", () => {
+    expect(computeRelativeDirFromUris("file:///picked", "file:///other/a.fits")).toBe("");
   });
 });

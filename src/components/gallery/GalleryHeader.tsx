@@ -235,7 +235,12 @@ export const GalleryHeader = memo(function GalleryHeader({
               )}
             </Button>
           )}
-          <Button size="sm" variant="outline" onPress={onOpenReport}>
+          <Button
+            testID="e2e-action-tabs__gallery-open-report"
+            size="sm"
+            variant="outline"
+            onPress={onOpenReport}
+          >
             <Ionicons name="stats-chart-outline" size={14} color={successColor} />
           </Button>
         </View>

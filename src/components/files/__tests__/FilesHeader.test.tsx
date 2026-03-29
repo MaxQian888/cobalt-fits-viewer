@@ -39,6 +39,7 @@ const defaultProps = {
   storageSize: 2048,
   searchQuery: "",
   onSearchChange: jest.fn(),
+  onOpenStorageAnalytics: jest.fn(),
   isLandscape: false,
 };
 
@@ -80,9 +81,22 @@ describe("FilesHeader", () => {
     expect(screen.queryByText(/files\.storageUsed/)).toBeNull();
   });
 
-  it("does not render storage info in landscape", () => {
+  it("renders storage info in landscape and keeps it actionable", () => {
     render(<FilesHeader {...defaultProps} isLandscape />);
-    expect(screen.queryByText(/files\.storageUsed/)).toBeNull();
+
+    expect(screen.getByText(/files\.storageUsed/)).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("files-open-storage-analytics"));
+
+    expect(defaultProps.onOpenStorageAnalytics).toHaveBeenCalled();
+  });
+
+  it("opens storage analytics when storage summary is pressed", () => {
+    render(<FilesHeader {...defaultProps} />);
+
+    fireEvent.press(screen.getByTestId("files-open-storage-analytics"));
+
+    expect(defaultProps.onOpenStorageAnalytics).toHaveBeenCalled();
   });
 
   it("renders SearchBar with correct props", () => {

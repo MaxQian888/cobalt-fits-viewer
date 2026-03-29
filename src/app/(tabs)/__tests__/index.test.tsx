@@ -183,6 +183,24 @@ jest.mock("../../../components/gallery/FileGroupSheet", () => ({
   FileGroupSheet: () => null,
 }));
 
+jest.mock("../../../components/files/StorageAnalyticsSheet", () => ({
+  StorageAnalyticsSheet: (props: { visible: boolean; onClose: () => void }) => {
+    const React = require("react");
+    const { View, Pressable, Text } = require("react-native");
+    if (!props.visible) return null;
+    return React.createElement(
+      View,
+      { testID: "storage-analytics-sheet" },
+      React.createElement(Text, null, "Storage Analytics Sheet"),
+      React.createElement(
+        Pressable,
+        { testID: "storage-analytics-sheet-close", onPress: props.onClose },
+        React.createElement(Text, null, "Close Analytics"),
+      ),
+    );
+  },
+}));
+
 jest.mock("../../../components/files/SelectionActionsSheet", () => ({
   SelectionActionsSheet: (props: {
     visible: boolean;
@@ -472,6 +490,20 @@ describe("FilesScreen", () => {
     expect(screen.getByText("List")).toBeTruthy();
     expect(screen.getByText("Compact")).toBeTruthy();
     expect(screen.getByText("Favorites Only")).toBeTruthy();
+  });
+
+  it("opens storage analytics from the header storage summary", () => {
+    useFitsStore.setState({
+      files: [makeFile()],
+      selectedIds: [],
+      isSelectionMode: false,
+    });
+
+    render(<FilesScreen />);
+
+    fireEvent.press(screen.getByTestId("files-open-storage-analytics"));
+
+    expect(screen.getByTestId("storage-analytics-sheet")).toBeTruthy();
   });
 
   it("renders grid view in grid mode", () => {

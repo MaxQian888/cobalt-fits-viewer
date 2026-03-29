@@ -262,6 +262,43 @@ export function scanDirectoryForSupportedImages(dir: Directory): File[] {
   return scanDirectoryForSupportedMedia(dir);
 }
 
+function decodeUriSegment(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function normalizeDirectoryUri(uri: string): string {
+  const normalized = String(uri ?? "").replace(/\\/g, "/");
+  if (!normalized) return "";
+  return normalized.endsWith("/") ? normalized : `${normalized}/`;
+}
+
+/**
+ * Compute a best-effort relative directory (POSIX-like "a/b/c") for an imported file URI.
+ * - Returns "" when the file is directly under the root, or when it cannot be determined.
+ * - Used for mapping folder/ZIP structure into File Groups ("Folders").
+ */
+export function computeRelativeDirFromUris(rootUri: string, fileUri: string): string {
+  const root = normalizeDirectoryUri(rootUri);
+  const file = String(fileUri ?? "").replace(/\\/g, "/");
+  if (!root || !file) return "";
+  if (!file.startsWith(root)) return "";
+
+  const relativePath = file.slice(root.length);
+  const lastSlash = relativePath.lastIndexOf("/");
+  if (lastSlash <= 0) return "";
+
+  const rawDir = relativePath.slice(0, lastSlash);
+  const segments = rawDir
+    .split("/")
+    .map((s) => decodeUriSegment(s.trim()))
+    .filter(Boolean);
+  return segments.join("/");
+}
+
 /**
  * 获取临时解压目录
  */

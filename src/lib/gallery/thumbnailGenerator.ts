@@ -10,9 +10,9 @@ import {
   type ThumbnailPolicyOverrides,
 } from "./thumbnailWorkflow";
 import { useSettingsStore } from "../../stores/app/useSettingsStore";
-import { fitsToRGBA } from "../converter/formatConverter";
 import type { FitsMetadata } from "../fits/types";
 import { parseImageBuffer } from "../import/imageParsePipeline";
+import { renderScientificLuminanceRgba, renderTrueColorFromRgbChannels } from "../viewer/rendering";
 
 /**
  * 为单个文件重新生成缩略图。
@@ -81,27 +81,67 @@ export async function regenerateFileThumbnail(
 
     let uri: string | null = null;
     if (parsed.sourceType === "fits") {
-      if (!parsed.pixels) {
+      if (parsed.rgbChannels) {
+        const rgba = renderTrueColorFromRgbChannels({
+          channels: parsed.rgbChannels,
+          width: parsed.dimensions.width,
+          height: parsed.dimensions.height,
+          sourceType: "fits",
+          stretch: defaultStretch,
+          blackPoint: defaultBlackPoint,
+          whitePoint: defaultWhitePoint,
+          gamma: defaultGamma,
+          outputBlack: 0,
+          outputWhite: 1,
+          brightness: 0,
+          contrast: 1,
+          mtfMidtone: 0.5,
+          curvePreset: "linear",
+        });
+        uri = saveThumbnailFromRGBA(
+          file.id,
+          rgba,
+          parsed.dimensions.width,
+          parsed.dimensions.height,
+          {
+            thumbnailSize,
+            thumbnailQuality,
+            ...policyOverrides,
+          },
+        );
+      } else if (parsed.pixels) {
+        const rendered = renderScientificLuminanceRgba({
+          pixels: parsed.pixels,
+          width: parsed.dimensions.width,
+          height: parsed.dimensions.height,
+          stretch: defaultStretch,
+          colormap: defaultColormap,
+          blackPoint: defaultBlackPoint,
+          whitePoint: defaultWhitePoint,
+          gamma: defaultGamma,
+          outputBlack: 0,
+          outputWhite: 1,
+          brightness: 0,
+          contrast: 1,
+          mtfMidtone: 0.5,
+          curvePreset: "linear",
+          pipeline: { profile: "standard" },
+          mode: "full",
+        });
+        uri = saveThumbnailFromRGBA(
+          file.id,
+          rendered.rgbaData,
+          parsed.dimensions.width,
+          parsed.dimensions.height,
+          {
+            thumbnailSize,
+            thumbnailQuality,
+            ...policyOverrides,
+          },
+        );
+      } else {
         return { fileId: file.id, uri: null };
       }
-      const rgba = fitsToRGBA(parsed.pixels, parsed.dimensions.width, parsed.dimensions.height, {
-        stretch: defaultStretch,
-        colormap: defaultColormap,
-        blackPoint: defaultBlackPoint,
-        whitePoint: defaultWhitePoint,
-        gamma: defaultGamma,
-      });
-      uri = saveThumbnailFromRGBA(
-        file.id,
-        rgba,
-        parsed.dimensions.width,
-        parsed.dimensions.height,
-        {
-          thumbnailSize,
-          thumbnailQuality,
-          ...policyOverrides,
-        },
-      );
     } else if (parsed.rgba) {
       const rgba = new Uint8ClampedArray(
         parsed.rgba.buffer,

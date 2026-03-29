@@ -28,7 +28,9 @@ jest.mock("heroui-native", () => {
   const Spinner = () => null;
   const Surface = ({ children }: any) => <View>{children}</View>;
 
-  return { Alert, Spinner, Surface };
+  const useThemeColor = () => "#22c55e";
+
+  return { Alert, Spinner, Surface, useThemeColor };
 });
 
 describe("ThumbnailLoadingBanner", () => {

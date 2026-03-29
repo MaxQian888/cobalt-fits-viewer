@@ -71,6 +71,7 @@ export function QuickLookModal({
       setIsRegenerating(false);
     }
   }, [file, isRegenerating, updateFile]);
+
   const player = useVideoPlayer(isVideo && file ? { uri: file.filepath } : null, (instance) => {
     instance.muted = true;
     instance.loop = true;

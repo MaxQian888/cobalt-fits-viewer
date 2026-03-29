@@ -123,4 +123,20 @@ describe("GallerySelectionToolbar", () => {
     fireEvent.press(screen.getByTestId("icon-albums-outline"));
     expect(onAddToAlbum).toHaveBeenCalledTimes(1);
   });
+
+  it("exposes stable e2e selectors for selection toolbar actions", () => {
+    render(<GallerySelectionToolbar {...defaultProps} selectedCount={3} />);
+
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-open-add-to-album"));
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-open-batch-tag"));
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-open-batch-rename"));
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-batch-delete"));
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-exit-selection"));
+
+    expect(onAddToAlbum).toHaveBeenCalledTimes(1);
+    expect(onBatchTag).toHaveBeenCalledTimes(1);
+    expect(onBatchRename).toHaveBeenCalledTimes(1);
+    expect(onBatchDelete).toHaveBeenCalledTimes(1);
+    expect(onExitSelection).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,6 +1,9 @@
 import { Text, View } from "react-native";
+import { useThemeColor } from "heroui-native";
 import { useI18n } from "../../i18n/useI18n";
+import { ratioToPercentInt } from "../../lib/utils/progress";
 import { formatBytes, type ThumbnailLoadSnapshot } from "./thumbnailLoading";
+import { AnimatedProgressBar } from "../common/AnimatedProgressBar";
 
 interface ThumbnailProgressOverlayProps {
   snapshot: ThumbnailLoadSnapshot;
@@ -8,9 +11,10 @@ interface ThumbnailProgressOverlayProps {
 
 export function ThumbnailProgressOverlay({ snapshot }: ThumbnailProgressOverlayProps) {
   const { t } = useI18n();
+  const successColor = useThemeColor("success");
   if (snapshot.stage === "ready") return null;
 
-  const percent = Math.round(Math.max(0, Math.min(1, snapshot.progress)) * 100);
+  const percent = ratioToPercentInt(snapshot.progress);
   const stageLabel =
     snapshot.stage === "loading"
       ? t("gallery.thumbnailStageLoading")
@@ -35,9 +39,11 @@ export function ThumbnailProgressOverlay({ snapshot }: ThumbnailProgressOverlayP
         </Text>
         <Text className="text-[8px] font-semibold text-white">{percent}%</Text>
       </View>
-      <View className="mt-1 h-1 overflow-hidden rounded-full bg-white/20">
-        <View className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
-      </View>
+      <AnimatedProgressBar
+        progress={percent}
+        color={successColor}
+        className="mt-1 h-1 overflow-hidden rounded-full bg-white/20"
+      />
     </View>
   );
 }

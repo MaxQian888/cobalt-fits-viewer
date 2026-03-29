@@ -8,8 +8,10 @@ import { useFitsStore } from "../../stores/files/useFitsStore";
 import { ThumbnailGrid } from "../gallery/ThumbnailGrid";
 import { EmptyState } from "../common/EmptyState";
 import type { FitsMetadata } from "../../lib/fits/types";
+import type { ReactElement } from "react";
 
 interface FolderBrowserViewProps {
+  header?: ReactElement;
   horizontalPadding: number;
   contentPaddingTop: number;
   isLandscape: boolean;
@@ -24,6 +26,7 @@ interface FolderBrowserViewProps {
 }
 
 export function FolderBrowserView({
+  header,
   horizontalPadding,
   contentPaddingTop,
   isLandscape,
@@ -84,6 +87,7 @@ export function FolderBrowserView({
         className="flex-1"
         style={{ paddingHorizontal: horizontalPadding, paddingTop: contentPaddingTop }}
       >
+        {header}
         <EmptyState
           icon="folder-outline"
           title={t("files.emptyState")}
@@ -105,6 +109,8 @@ export function FolderBrowserView({
       }}
       showsVerticalScrollIndicator={false}
     >
+      {header}
+
       {/* Breadcrumb */}
       <View className="flex-row items-center justify-between mb-2">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1">

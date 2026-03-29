@@ -3,6 +3,10 @@ import { render, screen } from "@testing-library/react-native";
 import { ThumbnailProgressOverlay } from "../ThumbnailProgressOverlay";
 import type { ThumbnailLoadSnapshot } from "../thumbnailLoading";
 
+jest.mock("heroui-native", () => ({
+  useThemeColor: () => "#22c55e",
+}));
+
 jest.mock("../../../i18n/useI18n", () => ({
   useI18n: () => ({
     t: (key: string, opts?: Record<string, unknown>) =>

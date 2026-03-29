@@ -146,6 +146,7 @@ const ThumbnailItem = memo(function ThumbnailItem({
 
   return (
     <Pressable
+      testID={`e2e-item-tabs__gallery-file-${file.id}`}
       style={{ width: size, height: size, padding: 3 }}
       onPress={() => {
         if (selectionMode && onSelect) {

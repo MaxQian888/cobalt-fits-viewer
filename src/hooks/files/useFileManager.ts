@@ -28,6 +28,7 @@ import {
   restoreFileFromTrash,
   generateFileId,
   scanDirectoryForSupportedImages,
+  computeRelativeDirFromUris,
   getTempExtractDir,
   cleanTempExtractDir,
   sanitizeFilename,
@@ -39,6 +40,7 @@ import { computeAlbumFileConsistencyPatches } from "../../lib/gallery/albumSync"
 import { fitsToRGBA } from "../../lib/converter/formatConverter";
 import { deleteThumbnails } from "../../lib/gallery/thumbnailCache";
 import { saveThumbnailFromRGBA, saveThumbnailFromVideo } from "../../lib/gallery/thumbnailWorkflow";
+import { createImportGroupResolver } from "../../lib/utils/importGrouping";
 import { LocationService } from "../sessions/useLocation";
 import type { FitsMetadata, TrashedFitsRecord } from "../../lib/fits/types";
 import {
@@ -111,6 +113,15 @@ export interface EmptyTrashResult {
   failed: number;
 }
 
+export type ImportDestinationMode = "root" | "existing" | "new";
+
+export interface FolderLikeImportOptions {
+  destinationMode?: ImportDestinationMode;
+  destinationGroupId?: string | null;
+  newFolderName?: string;
+  preserveStructure?: boolean;
+}
+
 export type {
   ExportFilesResult,
   GroupResult,
@@ -123,6 +134,7 @@ type ImportFileStatus = "imported" | "duplicate" | "unsupported" | "failed";
 interface ImportFileOutcome {
   status: ImportFileStatus;
   reason?: string;
+  fileId?: string;
 }
 
 interface UndoOperation {
@@ -742,7 +754,7 @@ export function useFileManager() {
           }
         }
 
-        return { status: "imported" };
+        return { status: "imported", fileId };
       } catch (err) {
         if (importedFile?.exists) {
           importedFile.delete();
@@ -770,7 +782,13 @@ export function useFileManager() {
 
   const importBatch = useCallback(
     async (
-      fileEntries: Array<{ uri: string; name: string; size?: number }>,
+      fileEntries: Array<{ uri: string; name: string; size?: number; relativeDir?: string }>,
+      options?: {
+        onImported?: (
+          fileId: string,
+          entry: { uri: string; name: string; size?: number; relativeDir?: string },
+        ) => void;
+      },
     ): Promise<ImportResult> => {
       const totalRequested = fileEntries.length;
 
@@ -825,6 +843,17 @@ export function useFileManager() {
         const outcome = await processAndImportFile(entry.uri, entry.name, entry.size);
         if (outcome.status === "imported") {
           success++;
+          if (outcome.fileId) {
+            try {
+              options?.onImported?.(outcome.fileId, entry);
+            } catch (error) {
+              Logger.warn(
+                LOG_TAGS.FileManager,
+                `Import post-processing failed for ${entry.name}`,
+                error,
+              );
+            }
+          }
         } else if (outcome.status === "duplicate") {
           skippedDuplicate++;
         } else if (outcome.status === "unsupported") {
@@ -966,131 +995,260 @@ export function useFileManager() {
     }
   }, [importBatch]);
 
-  const pickAndImportFolder = useCallback(async () => {
-    setIsImporting(true);
-    setImportError(null);
-    setLastImportResult(null);
-    cancelRef.current = false;
+  const pickAndImportFolder = useCallback(
+    async (options?: FolderLikeImportOptions) => {
+      setIsImporting(true);
+      setImportError(null);
+      setLastImportResult(null);
+      cancelRef.current = false;
 
-    try {
-      setImportProgress({
-        phase: "scanning",
-        percent: 0,
-        current: 0,
-        total: 0,
-      });
-
-      const picked = await (
-        Directory as unknown as {
-          pickDirectoryAsync: (initialUri?: string) => Promise<Directory | null>;
-        }
-      ).pickDirectoryAsync();
-      if (!picked) {
-        setIsImporting(false);
-        return;
-      }
-
-      const imageFiles = scanDirectoryForSupportedImages(picked);
-      if (imageFiles.length === 0) {
-        setImportError("noSupportedInFolder");
-        setIsImporting(false);
-        return;
-      }
-
-      const entries = imageFiles.map((f) => ({
-        uri: f.uri,
-        name: f.name,
-        size: f.size ?? undefined,
-      }));
-
-      const importResult = await importBatch(entries);
-      setLastImportResult(importResult);
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : "Folder import failed");
-    } finally {
-      setIsImporting(false);
-    }
-  }, [importBatch]);
-
-  const pickAndImportZip = useCallback(async () => {
-    if (!isZipImportAvailable) {
-      setImportError("zipImportUnavailable");
-      return;
-    }
-
-    setIsImporting(true);
-    setImportError(null);
-    setLastImportResult(null);
-    cancelRef.current = false;
-
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: "application/zip",
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-
-      if (result.canceled || !result.assets || result.assets.length === 0) {
-        setIsImporting(false);
-        return;
-      }
-
-      const zipAsset = result.assets[0];
-
-      setImportProgress({
-        phase: "extracting",
-        percent: 0,
-        currentFile: zipAsset.name,
-        current: 0,
-        total: 0,
-      });
-
-      let unzipFn: (source: string, target: string) => Promise<string>;
       try {
-        const zipArchive = require("react-native-zip-archive");
-        unzipFn = zipArchive.unzip;
-      } catch {
+        setImportProgress({
+          phase: "scanning",
+          percent: 0,
+          current: 0,
+          total: 0,
+        });
+
+        const picked = await (
+          Directory as unknown as {
+            pickDirectoryAsync: (initialUri?: string) => Promise<Directory | null>;
+          }
+        ).pickDirectoryAsync();
+        if (!picked) {
+          setIsImporting(false);
+          return;
+        }
+
+        const imageFiles = scanDirectoryForSupportedImages(picked);
+        if (imageFiles.length === 0) {
+          setImportError("noSupportedInFolder");
+          setIsImporting(false);
+          return;
+        }
+
+        const entries = imageFiles.map((f) => ({
+          uri: f.uri,
+          name: f.name,
+          size: f.size ?? undefined,
+          relativeDir: computeRelativeDirFromUris(picked.uri, f.uri),
+        }));
+
+        const destinationMode: ImportDestinationMode = options?.destinationMode ?? "root";
+        const preserveStructure = Boolean(options?.preserveStructure) && destinationMode !== "root";
+        const requestedExistingGroupId = (options?.destinationGroupId ?? null) || null;
+
+        const groupStore = useFileGroupStore.getState();
+        const settings = useSettingsStore.getState();
+
+        // Persist as "last used" defaults (best-effort; UI may override).
+        settings.setImportDestinationMode(destinationMode);
+        settings.setImportDestinationGroupId(requestedExistingGroupId);
+        settings.setImportPreserveStructure(preserveStructure);
+
+        let rootGroupId: string | null = null;
+        if (destinationMode === "existing") {
+          rootGroupId =
+            requestedExistingGroupId && groupStore.getGroupById(requestedExistingGroupId)
+              ? requestedExistingGroupId
+              : null;
+          if (!rootGroupId) {
+            // Stored/default destination may be stale; fall back safely to root (ungrouped).
+            settings.setImportDestinationMode("root");
+            settings.setImportDestinationGroupId(null);
+            settings.setImportPreserveStructure(false);
+          }
+        }
+
+        const derivedFolderName = sanitizeFilename(
+          decodeUriComponentSafe(
+            picked.uri.replace(/\\/g, "/").replace(/\/$/, "").split("/").pop() || "",
+          ),
+          "Imported Folder",
+        );
+
+        let resolver: ReturnType<typeof createImportGroupResolver> | null = null;
+
+        const importResult = await importBatch(entries, {
+          onImported: (fileId, entry) => {
+            // Lazy-create the destination root folder so we avoid empty folders when all entries fail/skip.
+            if (destinationMode === "new" && !rootGroupId) {
+              const requested = String(options?.newFolderName ?? derivedFolderName).trim();
+              const folderName = sanitizeFilename(requested, derivedFolderName);
+              rootGroupId = groupStore.createGroup(folderName);
+            }
+
+            if (!rootGroupId) return;
+
+            if (preserveStructure) {
+              if (!resolver) {
+                resolver = createImportGroupResolver(
+                  {
+                    getChildGroups: (parentId) =>
+                      groupStore.getChildGroups(parentId).map((g) => ({ id: g.id, name: g.name })),
+                    createGroup: (name, opts) => groupStore.createGroup(name, opts),
+                  },
+                  rootGroupId,
+                );
+              }
+              const targetGroupId = resolver.resolve(entry.relativeDir).groupId;
+              groupStore.assignFilesToGroup([fileId], targetGroupId);
+            } else {
+              groupStore.assignFilesToGroup([fileId], rootGroupId);
+            }
+          },
+        });
+        setLastImportResult(importResult);
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : "Folder import failed");
+      } finally {
+        setIsImporting(false);
+      }
+    },
+    [importBatch],
+  );
+
+  const pickAndImportZip = useCallback(
+    async (options?: FolderLikeImportOptions) => {
+      if (!isZipImportAvailable) {
         setImportError("zipImportUnavailable");
-        setIsImporting(false);
         return;
       }
 
-      const tempDir = getTempExtractDir();
-      await unzipFn(zipAsset.uri, tempDir.uri);
+      setIsImporting(true);
+      setImportError(null);
+      setLastImportResult(null);
+      cancelRef.current = false;
 
-      setImportProgress({
-        phase: "scanning",
-        percent: 50,
-        currentFile: zipAsset.name,
-        current: 0,
-        total: 0,
-      });
+      try {
+        const result = await DocumentPicker.getDocumentAsync({
+          type: "application/zip",
+          copyToCacheDirectory: true,
+          multiple: false,
+        });
 
-      const imageFiles = scanDirectoryForSupportedImages(tempDir);
-      if (imageFiles.length === 0) {
+        if (result.canceled || !result.assets || result.assets.length === 0) {
+          setIsImporting(false);
+          return;
+        }
+
+        const zipAsset = result.assets[0];
+
+        setImportProgress({
+          phase: "extracting",
+          percent: 0,
+          currentFile: zipAsset.name,
+          current: 0,
+          total: 0,
+        });
+
+        let unzipFn: (source: string, target: string) => Promise<string>;
+        try {
+          const zipArchive = require("react-native-zip-archive");
+          unzipFn = zipArchive.unzip;
+        } catch {
+          setImportError("zipImportUnavailable");
+          setIsImporting(false);
+          return;
+        }
+
+        const tempDir = getTempExtractDir();
+        await unzipFn(zipAsset.uri, tempDir.uri);
+
+        setImportProgress({
+          phase: "scanning",
+          percent: 50,
+          currentFile: zipAsset.name,
+          current: 0,
+          total: 0,
+        });
+
+        const imageFiles = scanDirectoryForSupportedImages(tempDir);
+        if (imageFiles.length === 0) {
+          cleanTempExtractDir();
+          setImportError("noSupportedInZip");
+          setIsImporting(false);
+          return;
+        }
+
+        const entries = imageFiles.map((f) => ({
+          uri: f.uri,
+          name: f.name,
+          size: f.size ?? undefined,
+          relativeDir: computeRelativeDirFromUris(tempDir.uri, f.uri),
+        }));
+
+        const destinationMode: ImportDestinationMode = options?.destinationMode ?? "root";
+        const preserveStructure = Boolean(options?.preserveStructure) && destinationMode !== "root";
+        const requestedExistingGroupId = (options?.destinationGroupId ?? null) || null;
+
+        const groupStore = useFileGroupStore.getState();
+        const settings = useSettingsStore.getState();
+
+        settings.setImportDestinationMode(destinationMode);
+        settings.setImportDestinationGroupId(requestedExistingGroupId);
+        settings.setImportPreserveStructure(preserveStructure);
+
+        let rootGroupId: string | null = null;
+        if (destinationMode === "existing") {
+          rootGroupId =
+            requestedExistingGroupId && groupStore.getGroupById(requestedExistingGroupId)
+              ? requestedExistingGroupId
+              : null;
+          if (!rootGroupId) {
+            settings.setImportDestinationMode("root");
+            settings.setImportDestinationGroupId(null);
+            settings.setImportPreserveStructure(false);
+          }
+        }
+
+        const derivedZipName = sanitizeFilename(
+          String(zipAsset.name ?? "").replace(/\.zip$/i, ""),
+          "Imported ZIP",
+        );
+
+        let resolver: ReturnType<typeof createImportGroupResolver> | null = null;
+
+        const importResult = await importBatch(entries, {
+          onImported: (fileId, entry) => {
+            if (destinationMode === "new" && !rootGroupId) {
+              const requested = String(options?.newFolderName ?? derivedZipName).trim();
+              const folderName = sanitizeFilename(requested, derivedZipName);
+              rootGroupId = groupStore.createGroup(folderName);
+            }
+
+            if (!rootGroupId) return;
+
+            if (preserveStructure) {
+              if (!resolver) {
+                resolver = createImportGroupResolver(
+                  {
+                    getChildGroups: (parentId) =>
+                      groupStore.getChildGroups(parentId).map((g) => ({ id: g.id, name: g.name })),
+                    createGroup: (name, opts) => groupStore.createGroup(name, opts),
+                  },
+                  rootGroupId,
+                );
+              }
+              const targetGroupId = resolver.resolve(entry.relativeDir).groupId;
+              groupStore.assignFilesToGroup([fileId], targetGroupId);
+            } else {
+              groupStore.assignFilesToGroup([fileId], rootGroupId);
+            }
+          },
+        });
+        setLastImportResult(importResult);
+
         cleanTempExtractDir();
-        setImportError("noSupportedInZip");
+      } catch (err) {
+        cleanTempExtractDir();
+        setImportError(err instanceof Error ? err.message : "ZIP import failed");
+      } finally {
         setIsImporting(false);
-        return;
       }
-
-      const entries = imageFiles.map((f) => ({
-        uri: f.uri,
-        name: f.name,
-        size: f.size ?? undefined,
-      }));
-
-      const importResult = await importBatch(entries);
-      setLastImportResult(importResult);
-
-      cleanTempExtractDir();
-    } catch (err) {
-      cleanTempExtractDir();
-      setImportError(err instanceof Error ? err.message : "ZIP import failed");
-    } finally {
-      setIsImporting(false);
-    }
-  }, [importBatch, isZipImportAvailable]);
+    },
+    [importBatch, isZipImportAvailable],
+  );
 
   const importFromUrl = useCallback(
     async (url: string) => {

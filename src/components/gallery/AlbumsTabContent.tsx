@@ -77,10 +77,21 @@ export const AlbumsTabContent = memo(function AlbumsTabContent({
           {t("gallery.albums")} ({albums.length})
         </Text>
         <View className="flex-row gap-1.5">
-          <Button size="sm" variant="ghost" isIconOnly onPress={onFindDuplicates}>
+          <Button
+            testID="e2e-action-tabs__gallery-open-duplicates"
+            size="sm"
+            variant="ghost"
+            isIconOnly
+            onPress={onFindDuplicates}
+          >
             <Ionicons name="copy-outline" size={14} color={mutedColor} />
           </Button>
-          <Button size="sm" variant="outline" onPress={onCreateSmartAlbum}>
+          <Button
+            testID="e2e-action-tabs__gallery-open-smart-album"
+            size="sm"
+            variant="outline"
+            onPress={onCreateSmartAlbum}
+          >
             <Ionicons name="sparkles-outline" size={14} color={successColor} />
           </Button>
           <Button

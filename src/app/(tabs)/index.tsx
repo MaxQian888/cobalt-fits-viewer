@@ -12,7 +12,7 @@ import { useTrashStore } from "../../stores/files/useTrashStore";
 import { useFileGroupStore } from "../../stores/files/useFileGroupStore";
 import { useFileManager } from "../../hooks/files/useFileManager";
 import { useAlbums } from "../../hooks/gallery/useAlbums";
-import type { ImportResult } from "../../hooks/files/useFileManager";
+import type { FolderLikeImportOptions, ImportResult } from "../../hooks/files/useFileManager";
 import { AlbumPickerSheet } from "../../components/gallery/AlbumPickerSheet";
 import { BatchTagSheet } from "../../components/gallery/BatchTagSheet";
 import { BatchRenameSheet } from "../../components/gallery/BatchRenameSheet";
@@ -29,6 +29,7 @@ import {
   FilesFilterBar,
   ImportOptionsSheet,
   ImportResultSheet,
+  FolderZipImportOptionsSheet,
   SelectionActionsSheet,
   UndoSnackbar,
   FolderPickerSheet,
@@ -149,6 +150,7 @@ export default function FilesScreen() {
 
   const [showUrlDialog, setShowUrlDialog] = useState(false);
   const [showImportSheet, setShowImportSheet] = useState(false);
+  const [importPlacementKind, setImportPlacementKind] = useState<"folder" | "zip" | null>(null);
   const [urlInput, setUrlInput] = useState("");
   const [quickLookFile, setQuickLookFile] = useState<FitsMetadata | null>(null);
   const [showAlbumPicker, setShowAlbumPicker] = useState(false);
@@ -396,9 +398,9 @@ export default function FilesScreen() {
 
   const handleImportFolder = useCallback(() => {
     closeImportSheet();
-    logAction("import_folder");
-    pickAndImportFolder();
-  }, [closeImportSheet, logAction, pickAndImportFolder]);
+    logAction("import_folder_open_options");
+    setImportPlacementKind("folder");
+  }, [closeImportSheet, logAction]);
 
   const handleImportZip = useCallback(() => {
     closeImportSheet();
@@ -407,9 +409,27 @@ export default function FilesScreen() {
       Alert.alert(t("files.importFailed"), t("files.importZipUnavailable"));
       return;
     }
-    logAction("import_zip");
-    pickAndImportZip();
-  }, [closeImportSheet, isZipImportAvailable, logAction, logFailure, pickAndImportZip, t]);
+    logAction("import_zip_open_options");
+    setImportPlacementKind("zip");
+  }, [closeImportSheet, isZipImportAvailable, logAction, logFailure, t]);
+
+  const handleConfirmImportPlacement = useCallback(
+    (options: FolderLikeImportOptions) => {
+      const kind = importPlacementKind;
+      setImportPlacementKind(null);
+      if (!kind) return;
+
+      if (kind === "folder") {
+        logAction("import_folder");
+        pickAndImportFolder(options);
+        return;
+      }
+
+      logAction("import_zip");
+      pickAndImportZip(options);
+    },
+    [importPlacementKind, logAction, pickAndImportFolder, pickAndImportZip],
+  );
 
   const handleImportUrl = useCallback(() => {
     closeImportSheet();
@@ -611,8 +631,9 @@ export default function FilesScreen() {
   const handleMoveToFolder = useCallback(
     (groupId: string) => {
       if (selectedIds.length === 0) return;
-      const { moveFilesToGroup } = useFileGroupStore.getState();
-      moveFilesToGroup(selectedIds, undefined, groupId);
+      const { removeFileMappings, assignFilesToGroup } = useFileGroupStore.getState();
+      removeFileMappings(selectedIds);
+      assignFilesToGroup(selectedIds, groupId);
       logSuccess("move_to_folder", { groupId, selectedCount: selectedIds.length });
       clearSelection();
     },
@@ -850,6 +871,7 @@ export default function FilesScreen() {
           storageSize={storageStats.fitsSize}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          onOpenStorageAnalytics={() => setShowStorageAnalytics(true)}
           isLandscape={isLandscape}
         />
 
@@ -985,6 +1007,7 @@ export default function FilesScreen() {
 
       {fileListStyle === "folder" ? (
         <FolderBrowserView
+          header={ListHeader}
           horizontalPadding={horizontalPadding}
           contentPaddingTop={contentPaddingTop}
           isLandscape={isLandscape}
@@ -1054,6 +1077,16 @@ export default function FilesScreen() {
         onImportClipboard={handleImportClipboard}
         onImportMediaLibrary={handleImportMediaLibrary}
         onRecordVideo={handleRecordVideo}
+      />
+
+      <FolderZipImportOptionsSheet
+        visible={importPlacementKind !== null}
+        kind={importPlacementKind ?? "folder"}
+        isLandscape={isLandscape}
+        onOpenChange={(open) => {
+          if (!open) setImportPlacementKind(null);
+        }}
+        onConfirm={handleConfirmImportPlacement}
       />
 
       <Dialog isOpen={showUrlDialog} onOpenChange={setShowUrlDialog}>

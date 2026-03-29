@@ -206,6 +206,14 @@ describe("GalleryHeader", () => {
     expect(onOpenMap).toHaveBeenCalled();
   });
 
+  it("calls onOpenReport when report button is pressed", () => {
+    const onOpenReport = jest.fn();
+    render(<GalleryHeader {...defaultProps} onOpenReport={onOpenReport} />);
+
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__gallery-open-report"));
+    expect(onOpenReport).toHaveBeenCalled();
+  });
+
   it("shows object filter chips when objects exist in metadata index", () => {
     render(
       <GalleryHeader

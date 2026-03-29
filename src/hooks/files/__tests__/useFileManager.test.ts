@@ -4,6 +4,8 @@ import { useFileManager } from "../useFileManager";
 import { useFitsStore } from "../../../stores/files/useFitsStore";
 import { useSessionStore } from "../../../stores/observation/useSessionStore";
 import { useTrashStore } from "../../../stores/files/useTrashStore";
+import { useFileGroupStore } from "../../../stores/files/useFileGroupStore";
+import { useSettingsStore } from "../../../stores/app/useSettingsStore";
 
 jest.mock("../../../lib/storage", () => ({
   zustandAsyncStorage: {
@@ -55,6 +57,7 @@ jest.mock("uniwind", () => ({
 
 jest.mock("react-native-zip-archive", () => ({
   zip: jest.fn(),
+  unzip: jest.fn(),
 }));
 
 jest.mock("expo-file-system", () => {
@@ -108,6 +111,8 @@ jest.mock("expo-file-system", () => {
     constructor(pathOrDir: string | { uri: string }, name?: string) {
       this.uri = toUri(pathOrDir, name);
     }
+
+    static pickDirectoryAsync = jest.fn(async () => null as unknown as MockDirectory | null);
 
     get exists() {
       return true;
@@ -223,6 +228,7 @@ jest.mock("../../../lib/utils/fileManager", () => ({
   restoreFileFromTrash: jest.fn(),
   generateFileId: jest.fn(() => "generated"),
   scanDirectoryForSupportedImages: jest.fn(() => []),
+  computeRelativeDirFromUris: jest.fn(() => ""),
   getTempExtractDir: jest.fn(),
   cleanTempExtractDir: jest.fn(),
   sanitizeFilename: jest.fn((name: string, fallback: string) => {
@@ -309,10 +315,21 @@ describe("useFileManager", () => {
     launchImageLibraryAsync: jest.Mock;
     launchCameraAsync: jest.Mock;
   };
+  const clipboardMock = require("expo-clipboard") as {
+    hasImageAsync: jest.Mock;
+    getImageAsync: jest.Mock;
+    getStringAsync: jest.Mock;
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
     fsMock.__mock.reset();
+    useFileGroupStore.setState({ groups: [], fileGroupMap: {} });
+    useSettingsStore.setState({
+      importDestinationMode: "new",
+      importDestinationGroupId: null,
+      importPreserveStructure: true,
+    });
     useTrashStore.setState({ items: [] });
     useFitsStore.setState({
       files: [],
@@ -1101,5 +1118,185 @@ describe("useFileManager", () => {
         mediaKind: "image",
       }),
     );
+  });
+
+  it("imports a clipboard data URL as an image", async () => {
+    clipboardMock.hasImageAsync.mockResolvedValueOnce(false);
+    clipboardMock.getStringAsync.mockResolvedValueOnce(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO6WnXYAAAAASUVORK5CYII=",
+    );
+
+    const { result } = renderHook(() => useFileManager());
+    await act(async () => {
+      await result.current.importFromClipboard();
+    });
+
+    expect(result.current.importError).toBeNull();
+    expect(result.current.lastImportResult).toEqual(
+      expect.objectContaining({
+        success: 1,
+        failed: 0,
+      }),
+    );
+    expect(useFitsStore.getState().files[0]).toEqual(
+      expect.objectContaining({
+        sourceType: "raster",
+        sourceFormat: "png",
+      }),
+    );
+  });
+
+  it("imports a local clipboard URI using the derived filename", async () => {
+    clipboardMock.hasImageAsync.mockResolvedValueOnce(false);
+    clipboardMock.getStringAsync.mockResolvedValueOnce("file:///picked/stack/light_001.fits");
+
+    const { result } = renderHook(() => useFileManager());
+    await act(async () => {
+      await result.current.importFromClipboard();
+    });
+
+    expect(result.current.importError).toBeNull();
+    expect(result.current.lastImportResult).toEqual(
+      expect.objectContaining({
+        success: 1,
+        failed: 0,
+      }),
+    );
+    expect(useFitsStore.getState().files[0]).toEqual(
+      expect.objectContaining({
+        filename: "light_001.fits",
+      }),
+    );
+  });
+
+  it("sets clipboardNoSupportedContent when clipboard data is unsupported", async () => {
+    clipboardMock.hasImageAsync.mockResolvedValueOnce(false);
+    clipboardMock.getStringAsync.mockResolvedValueOnce("not a file or url");
+
+    const { result } = renderHook(() => useFileManager());
+    await act(async () => {
+      await result.current.importFromClipboard();
+    });
+
+    expect(result.current.importError).toBe("clipboardNoSupportedContent");
+  });
+
+  it("returns undoTokenMissing when undo is requested for an unknown token", () => {
+    const { result } = renderHook(() => useFileManager());
+
+    let undoResult:
+      | {
+          success: boolean;
+          restored: number;
+          failed: number;
+          error?: string;
+        }
+      | undefined;
+
+    act(() => {
+      undoResult = result.current.undoLastDelete("missing-token");
+    });
+
+    expect(undoResult).toEqual({
+      success: false,
+      restored: 0,
+      failed: 0,
+      error: "undoTokenMissing",
+    });
+  });
+
+  it("assigns imported files to an existing destination group for folder imports", async () => {
+    const { Directory } = require("expo-file-system") as { Directory: any };
+    const fileManagerMock = require("../../../lib/utils/fileManager") as {
+      scanDirectoryForSupportedImages: jest.Mock;
+      computeRelativeDirFromUris: jest.Mock;
+      generateFileId: jest.Mock;
+    };
+
+    (Directory.pickDirectoryAsync as jest.Mock).mockResolvedValue(new Directory("file:///picked"));
+
+    fileManagerMock.scanDirectoryForSupportedImages.mockReturnValue([
+      { uri: "file:///picked/session1/a.fits", name: "a.fits", size: 128 },
+    ]);
+    fileManagerMock.computeRelativeDirFromUris.mockReturnValue("session1");
+    fileManagerMock.generateFileId.mockImplementationOnce(() => "file-1");
+
+    const destinationGroupId = useFileGroupStore.getState().createGroup("Destination");
+
+    const { result } = renderHook(() => useFileManager());
+    await act(async () => {
+      await result.current.pickAndImportFolder({
+        destinationMode: "existing",
+        destinationGroupId,
+        preserveStructure: false,
+      });
+    });
+
+    expect(useFileGroupStore.getState().fileGroupMap["file-1"]).toEqual([destinationGroupId]);
+  });
+
+  it("creates nested groups and assigns imported file when preserveStructure is enabled", async () => {
+    const { Directory } = require("expo-file-system") as { Directory: any };
+    const fileManagerMock = require("../../../lib/utils/fileManager") as {
+      scanDirectoryForSupportedImages: jest.Mock;
+      computeRelativeDirFromUris: jest.Mock;
+      generateFileId: jest.Mock;
+    };
+
+    (Directory.pickDirectoryAsync as jest.Mock).mockResolvedValue(new Directory("file:///picked"));
+
+    fileManagerMock.scanDirectoryForSupportedImages.mockReturnValue([
+      { uri: "file:///picked/session1/lights/a.fits", name: "a.fits", size: 128 },
+    ]);
+    fileManagerMock.computeRelativeDirFromUris.mockReturnValue("session1/lights");
+    fileManagerMock.generateFileId.mockImplementationOnce(() => "file-1");
+
+    const { result } = renderHook(() => useFileManager());
+    await act(async () => {
+      await result.current.pickAndImportFolder({
+        destinationMode: "new",
+        preserveStructure: true,
+      });
+    });
+
+    const store = useFileGroupStore.getState();
+    const root = store.groups.find((g) => g.name === "picked");
+    expect(root).toBeTruthy();
+    const session = store.groups.find((g) => g.parentId === root!.id && g.name === "session1");
+    expect(session).toBeTruthy();
+    const lights = store.groups.find((g) => g.parentId === session!.id && g.name === "lights");
+    expect(lights).toBeTruthy();
+
+    expect(store.fileGroupMap["file-1"]).toContain(lights!.id);
+  });
+
+  it("does not create a destination folder when all entries are duplicates", async () => {
+    const { Directory } = require("expo-file-system") as { Directory: any };
+    const fileManagerMock = require("../../../lib/utils/fileManager") as {
+      scanDirectoryForSupportedImages: jest.Mock;
+      computeRelativeDirFromUris: jest.Mock;
+      generateFileId: jest.Mock;
+    };
+
+    (Directory.pickDirectoryAsync as jest.Mock).mockResolvedValue(new Directory("file:///picked"));
+
+    fileManagerMock.scanDirectoryForSupportedImages.mockReturnValue([
+      { uri: "file:///picked/session1/a.fits", name: "a.fits", size: 128 },
+    ]);
+    fileManagerMock.computeRelativeDirFromUris.mockReturnValue("session1");
+    fileManagerMock.generateFileId.mockImplementationOnce(() => "file-1");
+
+    duplicateDetectorMock.findDuplicateOnImport.mockReturnValueOnce(makeFile("dup"));
+
+    const { result } = renderHook(() => useFileManager());
+    await act(async () => {
+      await result.current.pickAndImportFolder({
+        destinationMode: "new",
+        preserveStructure: true,
+      });
+    });
+
+    expect(useFileGroupStore.getState().groups).toHaveLength(0);
+    expect(useFileGroupStore.getState().fileGroupMap).toEqual({});
   });
 });

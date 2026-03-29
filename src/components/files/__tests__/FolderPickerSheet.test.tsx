@@ -29,7 +29,12 @@ jest.mock("../../../lib/storage", () => ({
 
 jest.mock("heroui-native", () => {
   const { Pressable, Text, View } = require("react-native");
-  const BottomSheet = ({ isOpen, children }: any) => (isOpen ? <View>{children}</View> : null);
+  const BottomSheet = ({ isOpen, children, onOpenChange }: any) =>
+    isOpen ? (
+      <Pressable testID="folder-picker-sheet-dismiss" onPress={() => onOpenChange?.(false)}>
+        {children}
+      </Pressable>
+    ) : null;
   BottomSheet.Portal = ({ children }: any) => <View>{children}</View>;
   BottomSheet.Overlay = () => null;
   BottomSheet.Content = ({ children }: any) => <View>{children}</View>;
@@ -122,12 +127,17 @@ describe("FolderPickerSheet", () => {
   });
 
   it("shows back button after navigating into a folder", () => {
-    const parent = { id: "p1", name: "NavFolder", createdAt: 1, updatedAt: 1 };
-    useFileGroupStore.setState({ groups: [parent] });
+    useFileGroupStore.setState({
+      groups: [
+        { id: "p1", name: "NavFolder", createdAt: 1, updatedAt: 1 },
+        { id: "c1", name: "Child", parentId: "p1", createdAt: 2, updatedAt: 2 },
+      ],
+    });
     render(<FolderPickerSheet visible onClose={onClose} onSelect={onSelect} />);
-    // Navigate into the folder
-    // The chevron button navigates; for now just verify it renders the group
-    expect(screen.getByText("NavFolder")).toBeTruthy();
+    const iconBtns = screen.getAllByTestId("icon-btn");
+    fireEvent.press(iconBtns[0]);
+    expect(screen.getByText("Back")).toBeTruthy();
+    expect(screen.getByText("Child")).toBeTruthy();
   });
 
   it("uses custom title and actionLabel when provided", () => {
@@ -191,5 +201,79 @@ describe("FolderPickerSheet", () => {
     fireEvent.press(screen.getByText("Back"));
     // Should see Top folder again
     expect(screen.getByText("Top")).toBeTruthy();
+  });
+
+  it("returns to the root breadcrumb after navigating into a nested folder", () => {
+    useFileGroupStore.setState({
+      groups: [
+        { id: "p1", name: "Top", createdAt: 1, updatedAt: 1 },
+        { id: "c1", name: "Inner", parentId: "p1", createdAt: 2, updatedAt: 2 },
+      ],
+    });
+
+    render(<FolderPickerSheet visible onClose={onClose} onSelect={onSelect} />);
+
+    const iconBtns = screen.getAllByTestId("icon-btn");
+    fireEvent.press(iconBtns[0]);
+    fireEvent.press(screen.getByText("Root"));
+
+    expect(screen.queryByText("Back")).toBeNull();
+    expect(screen.getByText("Top")).toBeTruthy();
+  });
+
+  it("closes when the sheet open state changes to false", () => {
+    useFileGroupStore.setState({
+      groups: [{ id: "g1", name: "Top", createdAt: 1, updatedAt: 1 }],
+    });
+
+    render(<FolderPickerSheet visible onClose={onClose} onSelect={onSelect} />);
+
+    fireEvent.press(screen.getByTestId("folder-picker-sheet-dismiss"));
+
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("navigates to an ancestor by pressing a breadcrumb chip", () => {
+    useFileGroupStore.setState({
+      groups: [
+        { id: "top", name: "Top", createdAt: 1, updatedAt: 1 },
+        { id: "mid", name: "Mid", parentId: "top", createdAt: 2, updatedAt: 2 },
+        { id: "leaf", name: "Leaf", parentId: "mid", createdAt: 3, updatedAt: 3 },
+      ],
+    });
+
+    render(<FolderPickerSheet visible onClose={onClose} onSelect={onSelect} />);
+
+    let iconBtns = screen.getAllByTestId("icon-btn");
+    fireEvent.press(iconBtns[0]);
+
+    iconBtns = screen.getAllByTestId("icon-btn");
+    fireEvent.press(iconBtns[0]);
+
+    expect(screen.getByText("Back")).toBeTruthy();
+    expect(screen.getByText("Leaf")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Top"));
+
+    expect(screen.getByText("Mid")).toBeTruthy();
+  });
+
+  it("clears the selected group when the same group is tapped again", () => {
+    useFileGroupStore.setState({
+      groups: [{ id: "g1", name: "Target", createdAt: 1, updatedAt: 1 }],
+    });
+
+    render(<FolderPickerSheet visible onClose={onClose} onSelect={onSelect} />);
+
+    let iconBtns = screen.getAllByTestId("icon-btn");
+    fireEvent.press(iconBtns[iconBtns.length - 1]);
+
+    iconBtns = screen.getAllByTestId("icon-btn");
+    fireEvent.press(iconBtns[iconBtns.length - 1]);
+
+    const moveBtns = screen.getAllByText("Move to Folder");
+    fireEvent.press(moveBtns[moveBtns.length - 1]);
+
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

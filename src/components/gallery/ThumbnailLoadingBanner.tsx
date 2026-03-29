@@ -1,7 +1,9 @@
 import { Text, View } from "react-native";
-import { Alert, Spinner, Surface } from "heroui-native";
+import { Alert, Spinner, Surface, useThemeColor } from "heroui-native";
 import { useI18n } from "../../i18n/useI18n";
+import { ratioToPercentInt } from "../../lib/utils/progress";
 import { formatBytes, type ThumbnailLoadingSummary } from "./thumbnailLoading";
+import { AnimatedProgressBar } from "../common/AnimatedProgressBar";
 
 interface ThumbnailLoadingBannerProps {
   summary: ThumbnailLoadingSummary | null;
@@ -9,9 +11,10 @@ interface ThumbnailLoadingBannerProps {
 
 export function ThumbnailLoadingBanner({ summary }: ThumbnailLoadingBannerProps) {
   const { t } = useI18n();
+  const successColor = useThemeColor("success");
   if (!summary || summary.totalCount === 0 || summary.loadingCount <= 0) return null;
 
-  const percent = Math.round(Math.max(0, Math.min(1, summary.progress)) * 100);
+  const percent = ratioToPercentInt(summary.progress);
   const detail =
     summary.totalBytes > 0
       ? t("gallery.thumbnailBytesProgress", {
@@ -34,9 +37,11 @@ export function ThumbnailLoadingBanner({ summary }: ThumbnailLoadingBannerProps)
           <Alert.Description>{detail}</Alert.Description>
         </Alert.Content>
       </Alert>
-      <View className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-tertiary">
-        <View className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
-      </View>
+      <AnimatedProgressBar
+        progress={percent}
+        color={successColor}
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-tertiary"
+      />
       <View className="mt-1 flex-row items-center justify-between">
         <Text className="text-[10px] text-muted">
           {t("gallery.thumbnailCountProgress", {
