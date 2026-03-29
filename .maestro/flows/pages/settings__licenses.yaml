@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # settings__licenses: Open source licenses viewer with scrollable list.
 - runFlow: ../common/bootstrap.yaml

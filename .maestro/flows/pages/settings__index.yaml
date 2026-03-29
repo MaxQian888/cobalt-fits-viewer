@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # settings__index: Settings hub with search and category entry points.
 - runFlow: ../common/bootstrap.yaml
@@ -31,8 +32,19 @@
 - tapOn:
     id: e2e-action-settings__index-search
 - inputText: compose
+- assertVisible:
+    id: e2e-action-settings__index-open-processing
 
-# 5. Navigate to processing settings and back
+# 5. Verify no-results state
+- openLink: cobalt://settings
+- tapOn:
+    id: e2e-action-settings__index-search
+- inputText: no-results-check
+- assertVisible:
+    id: e2e-state-settings__index-no-results
+
+# 6. Navigate to processing settings and back
+- openLink: cobalt://settings
 - tapOn:
     id: e2e-action-settings__index-open-processing
 - assertVisible:

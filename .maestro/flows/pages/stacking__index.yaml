@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # stacking__index: Image stacking with alignment, calibration, and quality evaluation.
 - runFlow: ../common/bootstrap.yaml

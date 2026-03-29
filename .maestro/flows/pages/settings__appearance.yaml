@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # settings__appearance: Appearance settings with language, theme, and orientation lock.
 - runFlow: ../common/bootstrap.yaml

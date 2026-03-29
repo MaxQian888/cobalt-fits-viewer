@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # target__stats: Target statistics dashboard with aggregate metrics.
 - runFlow: ../common/bootstrap.yaml
@@ -6,6 +7,7 @@
 # 1. Assert screen
 - assertVisible:
     id: e2e-screen-target__stats
+- assertVisible: targets.statistics.title
 
 # 2. Assert back button
 - assertVisible:
@@ -23,6 +25,7 @@
     id: e2e-action-tabs__targets-open-stats
 - assertVisible:
     id: e2e-screen-target__stats
+- assertVisible: targets.statistics.title
 
 # 5. Screenshot
 - takeScreenshot: screenshots/target__stats

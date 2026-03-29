@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # tabs__gallery: Gallery screen with images/albums tabs, filters, and map access.
 - runFlow: ../common/bootstrap.yaml
@@ -13,20 +14,57 @@
 - assertVisible:
     id: e2e-action-tabs__gallery-tab-albums
 
-# 3. Verify images tab shows seed data thumbnails
+# 3. Verify images tab shows seed data thumbnails and opens viewer from gallery UI
+- assertVisible:
+    id: e2e-item-tabs__gallery-file-fits-001
 - assertVisible: M42_Light_001.fits
+- tapOn:
+    id: e2e-item-tabs__gallery-file-fits-001
+- assertVisible:
+    id: e2e-screen-viewer__param_id
+- tapOn:
+    id: e2e-action-viewer__param_id-back
+- assertVisible:
+    id: e2e-screen-tabs__gallery
 
-# 4. Switch to albums tab
+# 4. Switch to albums tab and open the seeded album
 - tapOn:
     id: e2e-action-tabs__gallery-tab-albums
+- assertVisible:
+    id: e2e-item-tabs__gallery-album-album-001
 - assertVisible: E2E Album
+- tapOn:
+    id: e2e-item-tabs__gallery-album-album-001
+- assertVisible:
+    id: e2e-screen-album__param_id
+- back
+- assertVisible:
+    id: e2e-screen-tabs__gallery
 
 # 5. Open create album modal and dismiss
+- assertVisible:
+    id: e2e-action-tabs__gallery-open-create-album
 - tapOn:
     id: e2e-action-tabs__gallery-open-create-album
 - back
+- assertVisible:
+    id: e2e-screen-tabs__gallery
 
-# 6. Switch back to images tab
+# 6. Open smart album and duplicate tools, then switch back to images tab
+- assertVisible:
+    id: e2e-action-tabs__gallery-open-smart-album
+- tapOn:
+    id: e2e-action-tabs__gallery-open-smart-album
+- back
+- assertVisible:
+    id: e2e-screen-tabs__gallery
+- assertVisible:
+    id: e2e-action-tabs__gallery-open-duplicates
+- tapOn:
+    id: e2e-action-tabs__gallery-open-duplicates
+- back
+- assertVisible:
+    id: e2e-screen-tabs__gallery
 - tapOn:
     id: e2e-action-tabs__gallery-tab-images
 - assertVisible: M42_Light_001.fits
@@ -35,6 +73,8 @@
 - takeScreenshot: screenshots/tabs__gallery
 
 # 8. Navigate to map and back
+- assertVisible:
+    id: e2e-action-tabs__gallery-open-map
 - tapOn:
     id: e2e-action-tabs__gallery-open-map
 - assertVisible:

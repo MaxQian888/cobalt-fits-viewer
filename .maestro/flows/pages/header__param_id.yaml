@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # header__param_id: FITS header metadata viewer with grouped key-value display.
 - runFlow: ../common/bootstrap.yaml

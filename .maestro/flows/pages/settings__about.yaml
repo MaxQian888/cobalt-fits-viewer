@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # settings__about: About page with version info, guide restart, log viewer, and reset.
 - runFlow: ../common/bootstrap.yaml

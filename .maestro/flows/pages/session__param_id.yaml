@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # session__param_id: Session detail with equipment, log entries, images, and sharing.
 - runFlow: ../common/bootstrap.yaml

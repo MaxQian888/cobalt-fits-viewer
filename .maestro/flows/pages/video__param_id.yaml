@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # video__param_id: Video player with playback controls, rate cycling, and processing queue.
 - runFlow: ../common/bootstrap.yaml

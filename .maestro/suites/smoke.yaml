@@ -1,0 +1,9 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
+---
+# ── Critical cross-route smoke journeys ──
+- runFlow: ../flows/journeys/gallery-to-viewer.yaml
+- runFlow: ../flows/journeys/target-workflow.yaml
+- runFlow: ../flows/journeys/session-workflow.yaml
+- runFlow: ../flows/journeys/observation-plan-workflow.yaml
+- runFlow: ../flows/journeys/settings-navigation.yaml
+- runFlow: ../flows/journeys/edit-workflow.yaml

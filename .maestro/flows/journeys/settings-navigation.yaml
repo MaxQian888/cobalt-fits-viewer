@@ -83,6 +83,16 @@ appId: com.maxqian888sorganization.cobaltfitsviewer
     id: e2e-screen-settings__about
 - assertVisible:
     id: e2e-action-settings__about-restart-guide
+- assertVisible:
+    id: e2e-action-settings__about-open-licenses
+- tapOn:
+    id: e2e-action-settings__about-open-licenses
+- assertVisible:
+    id: e2e-screen-settings__licenses
+- tapOn:
+    id: e2e-action-settings__licenses-back
+- assertVisible:
+    id: e2e-screen-settings__about
 - back
 - assertVisible:
     id: e2e-screen-settings__index

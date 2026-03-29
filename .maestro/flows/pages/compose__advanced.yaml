@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # compose__advanced: Advanced multi-layer composition with registration and framing.
 - runFlow: ../common/bootstrap.yaml

@@ -1,0 +1,40 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
+---
+# Journey: Sessions plan workflow
+# Verifies observation-plan creation plus editing/persistence from the Sessions tab.
+
+- runFlow: ../common/bootstrap.yaml
+
+# 1. Start on the sessions tab and verify seeded plan state
+- openLink: cobalt://sessions
+- assertVisible:
+    id: e2e-screen-tabs__sessions
+- assertVisible: E2E seeded plan
+
+# 2. Create a new observation plan
+- tapOn:
+    id: e2e-action-tabs__sessions-open-plan
+- assertVisible:
+    id: e2e-sheet-plan-observation
+- tapOn:
+    id: e2e-input-plan-target
+- inputText: E2E Target
+- tapOn:
+    id: e2e-input-plan-title
+- inputText: E2E created plan
+- tapOn:
+    id: e2e-action-plan-save
+- tapOn: OK
+- assertVisible: E2E created plan
+
+# 3. Edit the seeded plan and persist a status change
+- tapOn: E2E seeded plan
+- assertVisible:
+    id: e2e-sheet-plan-observation
+- tapOn:
+    id: e2e-action-plan-status-completed
+- tapOn:
+    id: e2e-action-plan-save
+- tapOn: OK
+- assertVisible: E2E seeded plan
+- assertVisible: Completed

@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # tabs__targets: Target management list with search, filters, stats, and add.
 - runFlow: ../common/bootstrap.yaml
@@ -10,25 +11,35 @@
 # 2. Assert seed target is visible
 - assertVisible: M42
 
-# 3. Navigate to stats page and back
+# 3. Open target detail from the real list and return
+- tapOn: M42
+- assertVisible:
+    id: e2e-screen-target__param_id
+- tapOn:
+    id: e2e-action-target__param_id-back
+- assertVisible:
+    id: e2e-screen-tabs__targets
+
+# 4. Navigate to stats page and back
 - tapOn:
     id: e2e-action-tabs__targets-open-stats
 - assertVisible:
     id: e2e-screen-target__stats
-- back
+- tapOn:
+    id: e2e-action-target__stats-back
 - assertVisible:
     id: e2e-screen-tabs__targets
 
-# 4. Open add target sheet and dismiss
+# 5. Open add target sheet and dismiss
 - tapOn:
     id: e2e-action-tabs__targets-open-add
 - back
 
-# 5. Trigger scan targets
+# 6. Trigger scan targets
 - tapOn:
     id: e2e-action-tabs__targets-scan
 - assertVisible:
     id: e2e-screen-tabs__targets
 
-# 6. Verify target still visible after scan
+# 7. Verify target still visible after scan
 - assertVisible: M42

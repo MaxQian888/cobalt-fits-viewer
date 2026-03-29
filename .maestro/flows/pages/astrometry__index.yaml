@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # astrometry__index: Plate solving hub with job list, file picker, and URL submission.
 - runFlow: ../common/bootstrap.yaml

@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # convert__index: Single file format conversion with format picker and export options.
 - runFlow: ../common/bootstrap.yaml

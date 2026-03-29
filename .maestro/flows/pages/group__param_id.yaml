@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # group__param_id: Target group detail route with members, overview and timeline tabs.
 - runFlow: ../common/bootstrap.yaml

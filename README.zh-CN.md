@@ -194,25 +194,28 @@ src/
 
 ## 📜 可用脚本
 
-| 命令                   | 说明                           |
-| ---------------------- | ------------------------------ |
-| `pnpm start`           | 启动 Expo 开发服务器           |
-| `pnpm ios`             | 在 iOS 模拟器上运行            |
-| `pnpm android`         | 在 Android 模拟器上运行        |
-| `pnpm web`             | 在浏览器中运行                 |
-| `pnpm build`           | 导出 Web 构建                  |
-| `pnpm lint`            | 运行 ESLint 检查               |
-| `pnpm lint:fix`        | 运行 ESLint 并自动修复         |
-| `pnpm format`          | 使用 Prettier 格式化代码       |
-| `pnpm format:check`    | 检查代码格式                   |
-| `pnpm test`            | 运行单元测试                   |
-| `pnpm test:watch`      | 以监听模式运行测试             |
-| `pnpm test:coverage`   | 运行测试并生成覆盖率报告       |
-| `pnpm test:app`        | 仅运行应用路由测试             |
-| `pnpm test:app:parity` | 验证所有路由都有对应的测试文件 |
-| `pnpm typecheck`       | 运行 TypeScript 类型检查       |
-| `pnpm e2e:parity`      | 验证 E2E 路由一致性            |
-| `pnpm e2e:android`     | 运行 Maestro Android E2E 测试  |
+| 命令                         | 说明                            |
+| ---------------------------- | ------------------------------- |
+| `pnpm start`                 | 启动 Expo 开发服务器            |
+| `pnpm ios`                   | 在 iOS 模拟器上运行             |
+| `pnpm android`               | 在 Android 模拟器上运行         |
+| `pnpm web`                   | 在浏览器中运行                  |
+| `pnpm build`                 | 导出 Web 构建                   |
+| `pnpm lint`                  | 运行 ESLint 检查                |
+| `pnpm lint:fix`              | 运行 ESLint 并自动修复          |
+| `pnpm format`                | 使用 Prettier 格式化代码        |
+| `pnpm format:check`          | 检查代码格式                    |
+| `pnpm test`                  | 运行单元测试                    |
+| `pnpm test:watch`            | 以监听模式运行测试              |
+| `pnpm test:coverage`         | 运行测试并生成覆盖率报告        |
+| `pnpm test:app`              | 仅运行应用路由测试              |
+| `pnpm test:app:parity`       | 验证所有路由都有对应的测试文件  |
+| `pnpm typecheck`             | 运行 TypeScript 类型检查        |
+| `pnpm e2e:android:preflight` | 验证 Android E2E 前置条件       |
+| `pnpm e2e:parity`            | 验证 E2E 路由一致性             |
+| `pnpm e2e:android:smoke`     | 运行分阶段 Android smoke 流程   |
+| `pnpm e2e:android`           | 运行分阶段 Maestro Android E2E  |
+| `pnpm e2e:android:ci`        | 运行带 JUnit 输出的 CI 风格 E2E |
 
 ## 🧪 测试
 
@@ -232,11 +235,15 @@ pnpm test:app          # 仅运行应用路由测试
 E2E 测试使用 [Maestro](https://maestro.mobile.dev/) 编写 Android 流程：
 
 ```sh
-pnpm e2e:android       # 运行 Maestro 测试套件
-pnpm e2e:parity        # 验证路由一致性
+pnpm e2e:android:preflight # 验证 Maestro、adb 与已安装应用是否就绪
+pnpm e2e:parity            # 验证路由一致性
+pnpm e2e:android:smoke     # parity -> preflight -> smoke 套件
+pnpm e2e:android           # parity -> preflight -> smoke -> 全量套件
+pnpm e2e:android:ci        # CI 等价运行，并输出 JUnit 结果
 ```
 
 Maestro 流程定义在 `.maestro/flows/` 中，按套件组织在 `.maestro/suites/` 中。
+CI 风格命令会将 JUnit 结果写入 `.maestro/results/smoke` 与 `.maestro/results/full`。
 
 ### 提交前检查
 

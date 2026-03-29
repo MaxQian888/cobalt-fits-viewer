@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # settings__viewer: Viewer defaults with stretch, colormap, and overlay options.
 - runFlow: ../common/bootstrap.yaml

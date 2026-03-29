@@ -220,25 +220,29 @@ src/
 
 ## 📜 Available Scripts
 
-| Command                | Description                              |
-| ---------------------- | ---------------------------------------- |
-| `pnpm start`           | Start the Expo development server        |
-| `pnpm ios`             | Run on iOS simulator                     |
-| `pnpm android`         | Run on Android emulator                  |
-| `pnpm web`             | Run in the web browser                   |
-| `pnpm build`           | Export web build                         |
-| `pnpm lint`            | Run ESLint checks                        |
-| `pnpm lint:fix`        | Run ESLint and auto-fix issues           |
-| `pnpm format`          | Format code with Prettier                |
-| `pnpm format:check`    | Check code formatting                    |
-| `pnpm test`            | Run unit tests                           |
-| `pnpm test:watch`      | Run tests in watch mode                  |
-| `pnpm test:coverage`   | Run tests with coverage report           |
-| `pnpm test:app`        | Run tests for app routes only            |
-| `pnpm test:app:parity` | Validate test files exist for all routes |
-| `pnpm typecheck`       | Run TypeScript type checking             |
-| `pnpm e2e:parity`      | Validate E2E route-flow parity           |
-| `pnpm e2e:android`     | Run Maestro E2E flows on Android         |
+| Command                      | Description                              |
+| ---------------------------- | ---------------------------------------- |
+| `pnpm start`                 | Start the Expo development server        |
+| `pnpm ios`                   | Run on iOS simulator                     |
+| `pnpm android`               | Run on Android emulator                  |
+| `pnpm web`                   | Run in the web browser                   |
+| `pnpm build`                 | Export web build                         |
+| `pnpm lint`                  | Run ESLint checks                        |
+| `pnpm lint:fix`              | Run ESLint and auto-fix issues           |
+| `pnpm format`                | Format code with Prettier                |
+| `pnpm format:check`          | Check code formatting                    |
+| `pnpm test`                  | Run unit tests                           |
+| `pnpm test:gallery:coverage` | Enforce 90% coverage for gallery route   |
+| `pnpm test:watch`            | Run tests in watch mode                  |
+| `pnpm test:coverage`         | Run tests with coverage report           |
+| `pnpm test:app`              | Run tests for app routes only            |
+| `pnpm test:app:parity`       | Validate test files exist for all routes |
+| `pnpm typecheck`             | Run TypeScript type checking             |
+| `pnpm e2e:android:preflight` | Validate Android E2E prerequisites       |
+| `pnpm e2e:parity`            | Validate E2E route-flow parity           |
+| `pnpm e2e:android:smoke`     | Run staged Android smoke journeys        |
+| `pnpm e2e:android`           | Run staged Maestro Android E2E flow      |
+| `pnpm e2e:android:ci`        | Run CI-style Android E2E with JUnit logs |
 
 ## 🧪 Testing
 
@@ -248,21 +252,28 @@ Tests use **Jest** + **jest-expo** + **@testing-library/react-native**. Test fil
 
 ```sh
 pnpm test              # Run all tests
+pnpm test:gallery:coverage # Enforce gallery route coverage gate
 pnpm test:coverage     # Run with coverage report
 pnpm test:watch        # Watch mode
 pnpm test:app          # App route tests only
 ```
+
+The gallery route has a dedicated coverage gate. `pnpm test:gallery:coverage` must keep `src/app/(tabs)/gallery.tsx` at or above 90% statements, branches, functions, and lines.
 
 ### E2E Tests
 
 E2E tests use [Maestro](https://maestro.mobile.dev/) for Android flows:
 
 ```sh
-pnpm e2e:android       # Run Maestro test suites
-pnpm e2e:parity        # Validate route-flow parity
+pnpm e2e:android:preflight # Validate Maestro + adb + installed app readiness
+pnpm e2e:parity            # Validate route-flow parity
+pnpm e2e:android:smoke     # parity -> preflight -> smoke suite
+pnpm e2e:android           # parity -> preflight -> smoke suite -> full suite
+pnpm e2e:android:ci        # CI-equivalent run with JUnit output
 ```
 
 Maestro flows are defined in `.maestro/flows/` and organized by suites in `.maestro/suites/`.
+The CI-oriented command writes JUnit artifacts under `.maestro/results/smoke` and `.maestro/results/full`.
 
 ### Pre-commit Checks
 

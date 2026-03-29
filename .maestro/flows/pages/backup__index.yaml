@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # backup__index: Backup management with cloud, LAN, local export/import, and auto-backup settings.
 - runFlow: ../common/bootstrap.yaml

@@ -1,5 +1,6 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
-# target__param_id: Target detail screen with info, images, planning, and favorite toggle.
+# target__param_id: Target detail screen with info, images, planning, gallery access, and toggles.
 - runFlow: ../common/bootstrap.yaml
 - openLink: cobalt://target/target-001
 
@@ -10,25 +11,44 @@
 # 2. Assert seed target data
 - assertVisible: M42
 - assertVisible: nebula
+- assertVisible:
+    id: e2e-section-target__param_id-observation-history
 
 # 3. Assert action controls
 - assertVisible:
     id: e2e-action-target__param_id-toggle-favorite
 - assertVisible:
+    id: e2e-action-target__param_id-toggle-pin
+- assertVisible:
     id: e2e-action-target__param_id-open-plan
+- assertVisible:
+    id: e2e-action-target__param_id-open-gallery
 
-# 4. Toggle favorite twice (on → off → on)
+# 4. Toggle favorite and pin, then verify screen remains stable
 - tapOn:
     id: e2e-action-target__param_id-toggle-favorite
 - tapOn:
-    id: e2e-action-target__param_id-toggle-favorite
+    id: e2e-action-target__param_id-toggle-pin
+- assertVisible:
+    id: e2e-screen-target__param_id
 
 # 5. Open planning sheet and dismiss
 - tapOn:
     id: e2e-action-target__param_id-open-plan
 - back
+- assertVisible:
+    id: e2e-section-target__param_id-observation-history
 
-# 6. Verify screen intact after interactions
+# 6. Open gallery from the target detail and return
+- tapOn:
+    id: e2e-action-target__param_id-open-gallery
+- assertVisible:
+    id: e2e-screen-tabs__gallery
+- back
+- assertVisible:
+    id: e2e-section-target__param_id-observation-history
+
+# 7. Verify screen intact after interactions
 - assertVisible:
     id: e2e-screen-target__param_id
 - assertVisible: M42

@@ -2,6 +2,7 @@ import type { AstrometryJob } from "../../lib/astrometry/types";
 import type {
   Album,
   FitsMetadata,
+  ObservationPlan,
   ObservationLogEntry,
   ObservationSession,
   Target,
@@ -24,6 +25,7 @@ export const E2E_IDS = {
   target: "target-001",
   targetGroup: "target-group-001",
   session: "session-001",
+  plan: "plan-001",
   astrometryJob: "astro-001",
   fileGroup: "file-group-001",
 } as const;
@@ -220,6 +222,21 @@ export const E2E_SESSIONS: ObservationSession[] = [
     createdAt: NOW - 80_000_000,
     rating: 4,
     bortle: 5,
+  },
+];
+
+export const E2E_PLANS: ObservationPlan[] = [
+  {
+    id: E2E_IDS.plan,
+    title: "E2E seeded plan",
+    targetId: E2E_IDS.target,
+    targetName: "M42",
+    startDate: "2099-11-01T20:00:00.000Z",
+    endDate: "2099-11-01T22:00:00.000Z",
+    reminderMinutes: 0,
+    notes: "E2E seeded observation plan",
+    createdAt: NOW - 70_000_000,
+    status: "planned",
   },
 ];
 

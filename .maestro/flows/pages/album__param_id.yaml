@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # album__param_id: Album detail screen with photos, info tabs, and album actions.
 - runFlow: ../common/bootstrap.yaml

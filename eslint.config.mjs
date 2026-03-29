@@ -11,6 +11,7 @@ export default tseslint.config(
       "dist/",
       ".expo/",
       "web-build/",
+      ".agents/",
       ".windsurf/",
       "expo-env.d.ts",
       "metro.config.js",

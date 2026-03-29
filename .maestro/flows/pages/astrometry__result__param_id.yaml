@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # astrometry__result__param_id: Plate solve result with calibration data, annotations, and WCS export.
 - runFlow: ../common/bootstrap.yaml

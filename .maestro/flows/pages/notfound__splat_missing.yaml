@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # notfound__splat_missing: 404 screen for unmatched routes.
 - runFlow: ../common/bootstrap.yaml

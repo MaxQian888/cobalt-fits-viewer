@@ -325,7 +325,21 @@ jest.mock("heroui-native", () => {
 
   const c = (testID) => (props) => React.createElement(View, { testID, ...props }, props.children);
 
-  const Button = c("button");
+  const Button = (props) => {
+    const { isDisabled, onPress, testID, children, ...rest } = props ?? {};
+    return React.createElement(
+      View,
+      {
+        testID: testID ?? "button",
+        accessibilityRole: "button",
+        accessibilityState: { disabled: Boolean(isDisabled) },
+        isDisabled,
+        onPress: isDisabled ? undefined : onPress,
+        ...rest,
+      },
+      children,
+    );
+  };
   Button.Label = (props) => React.createElement(Text, props, props.children);
 
   const Card = c("card");

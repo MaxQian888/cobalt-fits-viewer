@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # tabs__sessions: Observation sessions list with create, plan, and calendar.
 - runFlow: ../common/bootstrap.yaml

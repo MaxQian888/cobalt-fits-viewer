@@ -1,9 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = process.cwd();
-const APP_DIR = path.join(ROOT, "src", "app");
-const FLOWS_DIR = path.join(ROOT, ".maestro", "flows", "pages");
 const LANDSCAPE_SENSITIVE_ROUTES = [
   "(tabs)/index.tsx",
   "(tabs)/gallery.tsx",
@@ -52,81 +50,107 @@ function routeToFlowName(rel) {
   return `${normalized}.yaml`;
 }
 
-const routeFiles = walk(APP_DIR)
-  .filter((file) => file.endsWith(".tsx"))
-  .filter((file) => !file.includes(`${path.sep}__tests__${path.sep}`))
-  .filter((file) => path.basename(file) !== "_layout.tsx")
-  .filter((file) => path.basename(file) !== "CLAUDE.md");
+export function checkE2ERouteParity(root = process.cwd()) {
+  const appDir = path.join(root, "src", "app");
+  const flowsDir = path.join(root, ".maestro", "flows", "pages");
+  const routeFiles = walk(appDir)
+    .filter((file) => file.endsWith(".tsx"))
+    .filter((file) => !file.includes(`${path.sep}__tests__${path.sep}`))
+    .filter((file) => path.basename(file) !== "_layout.tsx")
+    .filter((file) => path.basename(file) !== "testUtils.tsx")
+    .filter((file) => path.basename(file) !== "CLAUDE.md");
 
-const expected = new Map();
-for (const file of routeFiles) {
-  const rel = toPosix(path.relative(APP_DIR, file));
-  expected.set(rel, routeToFlowName(rel));
-}
-
-const expectedFlowSet = new Set(expected.values());
-const actualFlowFiles = fs.existsSync(FLOWS_DIR)
-  ? fs.readdirSync(FLOWS_DIR).filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"))
-  : [];
-const actualFlowSet = new Set(actualFlowFiles);
-
-const missing = [];
-for (const [route, flow] of expected.entries()) {
-  if (!actualFlowSet.has(flow)) {
-    missing.push({ route, flow });
+  const expected = new Map();
+  for (const file of routeFiles) {
+    const rel = toPosix(path.relative(appDir, file));
+    expected.set(rel, routeToFlowName(rel));
   }
-}
 
-const extra = [];
-for (const flow of actualFlowSet) {
-  if (!expectedFlowSet.has(flow)) {
-    extra.push(flow);
-  }
-}
+  const expectedFlowSet = new Set(expected.values());
+  const actualFlowFiles = fs.existsSync(flowsDir)
+    ? fs.readdirSync(flowsDir).filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"))
+    : [];
+  const actualFlowSet = new Set(actualFlowFiles);
 
-const missingLandscapeRouteEntries = LANDSCAPE_SENSITIVE_ROUTES.filter(
-  (route) => !expected.has(route),
-);
-const missingLandscapeFlows = [];
-for (const route of LANDSCAPE_SENSITIVE_ROUTES) {
-  const flow = expected.get(route);
-  if (!flow) continue;
-  if (!actualFlowSet.has(flow)) {
-    missingLandscapeFlows.push({ route, flow });
-  }
-}
-
-if (
-  missing.length > 0 ||
-  extra.length > 0 ||
-  missingLandscapeRouteEntries.length > 0 ||
-  missingLandscapeFlows.length > 0
-) {
-  if (missing.length > 0) {
-    console.error("Missing page flows:");
-    for (const item of missing) {
-      console.error(`- ${item.route} -> ${item.flow}`);
+  const missing = [];
+  for (const [route, flow] of expected.entries()) {
+    if (!actualFlowSet.has(flow)) {
+      missing.push({ route, flow });
     }
   }
-  if (extra.length > 0) {
-    console.error("Unexpected flow files:");
-    for (const flow of extra) {
-      console.error(`- ${flow}`);
+
+  const extra = [];
+  for (const flow of actualFlowSet) {
+    if (!expectedFlowSet.has(flow)) {
+      extra.push(flow);
     }
   }
-  if (missingLandscapeRouteEntries.length > 0) {
-    console.error("Missing landscape-sensitive routes in route map:");
-    for (const route of missingLandscapeRouteEntries) {
-      console.error(`- ${route}`);
+
+  const missingLandscapeRouteEntries = LANDSCAPE_SENSITIVE_ROUTES.filter(
+    (route) => !expected.has(route),
+  );
+  const missingLandscapeFlows = [];
+  for (const route of LANDSCAPE_SENSITIVE_ROUTES) {
+    const flow = expected.get(route);
+    if (!flow) continue;
+    if (!actualFlowSet.has(flow)) {
+      missingLandscapeFlows.push({ route, flow });
     }
   }
-  if (missingLandscapeFlows.length > 0) {
-    console.error("Missing landscape-sensitive page flows:");
-    for (const item of missingLandscapeFlows) {
-      console.error(`- ${item.route} -> ${item.flow}`);
-    }
-  }
-  process.exit(1);
+
+  return {
+    expectedCount: expected.size,
+    missing,
+    extra,
+    missingLandscapeRouteEntries,
+    missingLandscapeFlows,
+  };
 }
 
-console.log(`OK: ${expected.size}/${expected.size} routes have matching Maestro page flows.`);
+function reportAndExit(result) {
+  if (
+    result.missing.length > 0 ||
+    result.extra.length > 0 ||
+    result.missingLandscapeRouteEntries.length > 0 ||
+    result.missingLandscapeFlows.length > 0
+  ) {
+    if (result.missing.length > 0) {
+      console.error("Missing page flows:");
+      for (const item of result.missing) {
+        console.error(`- ${item.route} -> ${item.flow}`);
+      }
+    }
+    if (result.extra.length > 0) {
+      console.error("Unexpected flow files:");
+      for (const flow of result.extra) {
+        console.error(`- ${flow}`);
+      }
+    }
+    if (result.missingLandscapeRouteEntries.length > 0) {
+      console.error("Missing landscape-sensitive routes in route map:");
+      for (const route of result.missingLandscapeRouteEntries) {
+        console.error(`- ${route}`);
+      }
+    }
+    if (result.missingLandscapeFlows.length > 0) {
+      console.error("Missing landscape-sensitive page flows:");
+      for (const item of result.missingLandscapeFlows) {
+        console.error(`- ${item.route} -> ${item.flow}`);
+      }
+    }
+    process.exit(1);
+  }
+
+  console.log(
+    `OK: ${result.expectedCount}/${result.expectedCount} routes have matching Maestro page flows.`,
+  );
+}
+
+function isDirectExecution() {
+  const entryPath = process.argv[1] ? path.resolve(process.argv[1]) : null;
+  return entryPath === path.resolve(fileURLToPath(import.meta.url));
+}
+
+if (isDirectExecution()) {
+  reportAndExit(checkE2ERouteParity());
+}

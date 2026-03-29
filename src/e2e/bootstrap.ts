@@ -19,6 +19,7 @@ import {
   E2E_FILE_GROUPS,
   E2E_FILES,
   E2E_LOG_ENTRIES,
+  E2E_PLANS,
   E2E_SESSIONS,
   E2E_TARGET_GROUPS,
   E2E_TARGETS,
@@ -106,7 +107,7 @@ export async function bootstrapE2EFullScenario(): Promise<void> {
     {
       sessions: [...E2E_SESSIONS],
       logEntries: [...E2E_LOG_ENTRIES],
-      plans: [],
+      plans: [...E2E_PLANS],
       activeSession: null,
     },
     false,

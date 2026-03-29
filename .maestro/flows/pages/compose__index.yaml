@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # compose__index: RGB/Narrowband image composition with channel assignment.
 - runFlow: ../common/bootstrap.yaml

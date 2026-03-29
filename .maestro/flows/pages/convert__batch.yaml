@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # convert__batch: Batch format conversion for multiple files at once.
 - runFlow: ../common/bootstrap.yaml

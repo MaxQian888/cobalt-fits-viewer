@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # editor__param_id: Image editor with tools, undo/redo, star detection, and export.
 - runFlow: ../common/bootstrap.yaml

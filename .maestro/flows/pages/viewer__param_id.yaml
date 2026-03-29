@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # viewer__param_id: FITS image viewer with canvas, controls, overlays, and export.
 - runFlow: ../common/bootstrap.yaml

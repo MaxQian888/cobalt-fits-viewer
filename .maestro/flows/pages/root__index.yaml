@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # root__index: The root "/" redirects to /(tabs), landing on the Files screen.
 - runFlow: ../common/bootstrap.yaml

@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # map__index: Observation map with location markers, filters, and presets.
 - runFlow: ../common/bootstrap.yaml

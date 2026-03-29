@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # tabs__index: Files management screen — the primary file list tab.
 - runFlow: ../common/bootstrap.yaml
@@ -33,11 +34,19 @@
 # 6. Select all and verify batch actions become available
 - tapOn:
     id: e2e-action-tabs__index-select-all
+- assertVisible:
+    id: e2e-action-tabs__index-open-compare-bar
 
-# 7. Exit selection mode
+# 7. Open compare from the seeded selection and verify navigation succeeds
+- tapOn:
+    id: e2e-action-tabs__index-open-compare-bar
+- assertVisible:
+    id: e2e-screen-compare__index
 - back
+
+# 8. Return to the Files screen
 - assertVisible:
     id: e2e-screen-tabs__index
 
-# 8. Screenshot
+# 9. Screenshot
 - takeScreenshot: screenshots/tabs__index

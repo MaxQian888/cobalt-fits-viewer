@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # tabs__settings: Settings hub screen with search and category navigation.
 - runFlow: ../common/bootstrap.yaml
@@ -27,7 +28,23 @@
 - assertVisible:
     id: e2e-action-settings__index-search
 
-# 4. Navigate to Viewer settings and back
+# 4. Verify search hit path
+- tapOn:
+    id: e2e-action-settings__index-search
+- inputText: compose
+- assertVisible:
+    id: e2e-action-settings__index-open-processing
+
+# 5. Verify no-results path
+- openLink: cobalt://settings
+- tapOn:
+    id: e2e-action-settings__index-search
+- inputText: no-results-check
+- assertVisible:
+    id: e2e-state-settings__index-no-results
+
+# 6. Navigate to Viewer settings and back
+- openLink: cobalt://settings
 - tapOn:
     id: e2e-action-settings__index-open-viewer
 - assertVisible:
@@ -36,7 +53,7 @@
 - assertVisible:
     id: e2e-screen-settings__index
 
-# 5. Navigate to About settings and back
+# 7. Navigate to About settings and back
 - tapOn:
     id: e2e-action-settings__index-open-about
 - assertVisible:

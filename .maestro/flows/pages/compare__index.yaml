@@ -1,3 +1,4 @@
+appId: com.maxqian888sorganization.cobaltfitsviewer
 ---
 # compare__index: Side-by-side image comparison with linked/unlinked controls.
 - runFlow: ../common/bootstrap.yaml

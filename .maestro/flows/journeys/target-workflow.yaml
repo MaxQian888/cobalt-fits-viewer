@@ -17,34 +17,47 @@ appId: com.maxqian888sorganization.cobaltfitsviewer
     id: e2e-screen-target__param_id
 - assertVisible: M42
 - assertVisible: nebula
+- assertVisible:
+    id: e2e-section-target__param_id-observation-history
 
-# 3. Toggle favorite twice and verify screen remains stable
+# 3. Toggle favorite and pin, then verify screen remains stable
 - tapOn:
     id: e2e-action-target__param_id-toggle-favorite
 - assertVisible:
     id: e2e-screen-target__param_id
 - tapOn:
-    id: e2e-action-target__param_id-toggle-favorite
+    id: e2e-action-target__param_id-toggle-pin
 
-# 4. Go back to targets list
+# 4. Open gallery from the target detail and return
+- tapOn:
+    id: e2e-action-target__param_id-open-gallery
+- assertVisible:
+    id: e2e-screen-tabs__gallery
+- back
+- assertVisible:
+    id: e2e-screen-target__param_id
+- assertVisible:
+    id: e2e-section-target__param_id-observation-history
+
+# 5. Go back to targets list
 - back
 - assertVisible:
     id: e2e-screen-tabs__targets
 
-# 5. Navigate to statistics dashboard
+# 6. Navigate to statistics dashboard
 - tapOn:
     id: e2e-action-tabs__targets-open-stats
 - assertVisible:
     id: e2e-screen-target__stats
 - takeScreenshot: screenshots/journey-target-stats
 
-# 6. Go back to targets list
+# 7. Go back to targets list
 - tapOn:
     id: e2e-action-target__stats-back
 - assertVisible:
     id: e2e-screen-tabs__targets
 
-# 7. Trigger scan and verify data persists
+# 8. Trigger scan and verify data persists
 - tapOn:
     id: e2e-action-tabs__targets-scan
 - assertVisible: M42
