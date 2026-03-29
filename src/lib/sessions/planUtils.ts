@@ -4,7 +4,10 @@ export type PlanStatus = NonNullable<ObservationPlan["status"]>;
 export type PlanStatusFilter = PlanStatus | "all";
 export type PlanMaintenanceFilter = "all" | "overdue" | "unsynced" | "conflict";
 export type PlanSortBy = "startAsc" | "startDesc" | "target" | "status";
-export type ObservationPlanDraft = Omit<ObservationPlan, "id" | "calendarEventId" | "createdAt">;
+export type ObservationPlanDraft = Omit<
+  ObservationPlan,
+  "id" | "calendarEventId" | "createdAt" | "reminderNotificationId"
+>;
 export interface PlanMaintenanceFlags {
   overdue: boolean;
   unsynced: boolean;

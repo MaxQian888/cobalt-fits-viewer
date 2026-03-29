@@ -26,12 +26,19 @@ export function ObservationTimeline({ files, grouping = "day" }: ObservationTime
   if (groups.length === 0) return null;
 
   return (
-    <View>
-      <Text className="mb-3 text-xs font-semibold uppercase text-muted">
+    <View testID="e2e-section-target__param_id-observation-history">
+      <Text
+        testID="e2e-text-target__param_id-observation-history-title"
+        className="mb-3 text-xs font-semibold uppercase text-muted"
+      >
         {t("targets.observationHistory")}
       </Text>
       {groups.map((group, idx) => (
-        <View key={group.date} className="flex-row mb-3">
+        <View
+          key={group.date}
+          testID={`e2e-item-target__param_id-observation-history-${idx}`}
+          className="flex-row mb-3"
+        >
           {/* Timeline line */}
           <View className="items-center mr-3 w-4">
             <View className="h-2.5 w-2.5 rounded-full bg-primary" />
@@ -40,15 +47,28 @@ export function ObservationTimeline({ files, grouping = "day" }: ObservationTime
 
           {/* Content */}
           <View className="flex-1 pb-2">
-            <Text className="text-[11px] font-semibold text-foreground">{group.date}</Text>
+            <Text
+              testID={`e2e-text-target__param_id-observation-history-date-${idx}`}
+              className="text-[11px] font-semibold text-foreground"
+            >
+              {group.date}
+            </Text>
             <View className="flex-row items-center gap-3 mt-0.5">
               <View className="flex-row items-center gap-1">
                 <Ionicons name="images-outline" size={10} color={mutedColor} />
-                <Text className="text-[9px] text-muted">{group.files.length}</Text>
+                <Text
+                  testID={`e2e-text-target__param_id-observation-history-count-${idx}`}
+                  className="text-[9px] text-muted"
+                >
+                  {group.files.length}
+                </Text>
               </View>
               <View className="flex-row items-center gap-1">
                 <Ionicons name="timer-outline" size={10} color={mutedColor} />
-                <Text className="text-[9px] text-muted">
+                <Text
+                  testID={`e2e-text-target__param_id-observation-history-exposure-${idx}`}
+                  className="text-[9px] text-muted"
+                >
                   {formatExposureTime(group.totalExposure)}
                 </Text>
               </View>

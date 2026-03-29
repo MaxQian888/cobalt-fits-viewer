@@ -2,6 +2,25 @@ import { act, renderHook } from "@testing-library/react-native";
 import { useCalendar } from "../useCalendar";
 import { useSessionStore } from "../../../stores/observation/useSessionStore";
 import type { ObservationPlan, ObservationSession } from "../../../lib/fits/types";
+import { Platform } from "react-native";
+
+const ORIGINAL_PLATFORM_OS = Platform.OS;
+beforeAll(() => {
+  Object.defineProperty(Platform, "OS", { value: "ios", writable: true });
+});
+afterAll(() => {
+  Object.defineProperty(Platform, "OS", { value: ORIGINAL_PLATFORM_OS, writable: true });
+});
+
+jest.mock("expo-notifications", () => ({
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+  scheduleNotificationAsync: jest.fn(),
+  cancelScheduledNotificationAsync: jest.fn(),
+  SchedulableTriggerInputTypes: {
+    DATE: "date",
+  },
+}));
 
 jest.mock("../../../lib/storage", () => ({
   zustandAsyncStorage: {
@@ -38,6 +57,13 @@ jest.mock("expo-haptics", () => ({
 jest.mock("expo-linking", () => ({
   openSettings: jest.fn().mockResolvedValue(undefined),
 }));
+
+const notificationApi = jest.requireMock("expo-notifications") as {
+  getPermissionsAsync: jest.Mock;
+  requestPermissionsAsync: jest.Mock;
+  scheduleNotificationAsync: jest.Mock;
+  cancelScheduledNotificationAsync: jest.Mock;
+};
 
 jest.mock("../../../lib/calendar", () => ({
   isCalendarAvailable: jest.fn().mockResolvedValue(true),
@@ -108,8 +134,17 @@ const makeSession = (overrides: Partial<ObservationSession> = {}): ObservationSe
 });
 
 describe("useCalendar", () => {
+  beforeAll(() => {
+    jest.useFakeTimers();
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.setSystemTime(new Date("2025-03-01T00:00:00.000Z"));
     useSessionStore.setState({
       sessions: [],
       logEntries: [],
@@ -120,6 +155,10 @@ describe("useCalendar", () => {
     calendarApi.checkCalendarPermission.mockResolvedValue(true);
     calendarApi.requestCalendarPermission.mockResolvedValue(true);
     calendarApi.getCalendarEvent.mockResolvedValue({ id: "event-1" });
+    notificationApi.getPermissionsAsync.mockResolvedValue({ status: "granted" });
+    notificationApi.requestPermissionsAsync.mockResolvedValue({ status: "granted" });
+    notificationApi.scheduleNotificationAsync.mockResolvedValue("notif-1");
+    notificationApi.cancelScheduledNotificationAsync.mockResolvedValue(undefined);
   });
 
   it("updateObservationPlan updates an existing calendar event and local store", async () => {
@@ -163,6 +202,55 @@ describe("useCalendar", () => {
     expect(useSessionStore.getState().plans[0].title).toBe("Recovered Plan");
   });
 
+  it("updateObservationPlan reschedules local reminders for unsynced plans when schedule changes", async () => {
+    const plan = makePlan({
+      id: "plan-local",
+      calendarEventId: undefined,
+      reminderNotificationId: "notif-old",
+      startDate: "2025-03-10T20:00:00.000Z",
+      endDate: "2025-03-10T22:00:00.000Z",
+      reminderMinutes: 30,
+    });
+    useSessionStore.setState({ plans: [plan] });
+    calendarApi.checkCalendarPermission.mockResolvedValueOnce(false);
+    calendarApi.requestCalendarPermission.mockResolvedValueOnce(false);
+
+    const { result } = renderHook(() => useCalendar());
+    await act(async () => {
+      const ok = await result.current.updateObservationPlan(plan.id, {
+        startDate: "2025-03-11T20:00:00.000Z",
+        endDate: "2025-03-11T22:00:00.000Z",
+      });
+      expect(ok).toBe(true);
+    });
+
+    expect(notificationApi.cancelScheduledNotificationAsync).toHaveBeenCalledWith("notif-old");
+    expect(notificationApi.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    const updated = useSessionStore.getState().plans[0];
+    expect(updated.startDate).toBe("2025-03-11T20:00:00.000Z");
+    expect(updated.reminderNotificationId).toBe("notif-1");
+  });
+
+  it("updateObservationPlan cancels local reminders when plan is calendar-linked", async () => {
+    const plan = makePlan({
+      id: "plan-linked",
+      calendarEventId: "event-1",
+      reminderNotificationId: "notif-old",
+    });
+    useSessionStore.setState({ plans: [plan] });
+    calendarApi.updatePlanEvent.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useCalendar());
+    await act(async () => {
+      const ok = await result.current.updateObservationPlan(plan.id, { title: "Updated Plan" });
+      expect(ok).toBe(true);
+    });
+
+    expect(notificationApi.cancelScheduledNotificationAsync).toHaveBeenCalledWith("notif-old");
+    expect(notificationApi.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().plans[0].reminderNotificationId).toBeUndefined();
+  });
+
   it("syncObservationPlan creates event for unsynced plan", async () => {
     const plan = makePlan({ id: "plan-unsynced", calendarEventId: undefined });
     useSessionStore.setState({ plans: [plan] });
@@ -176,6 +264,25 @@ describe("useCalendar", () => {
 
     expect(calendarApi.createPlanEvent).toHaveBeenCalledTimes(1);
     expect(useSessionStore.getState().plans[0].calendarEventId).toBe("event-sync");
+  });
+
+  it("syncObservationPlan cancels local reminders when syncing to calendar", async () => {
+    const plan = makePlan({
+      id: "plan-unsynced-with-reminder",
+      calendarEventId: undefined,
+      reminderNotificationId: "notif-old",
+    });
+    useSessionStore.setState({ plans: [plan] });
+    calendarApi.createPlanEvent.mockResolvedValue("event-sync");
+
+    const { result } = renderHook(() => useCalendar());
+    await act(async () => {
+      const ok = await result.current.syncObservationPlan(plan.id);
+      expect(ok).toBe(true);
+    });
+
+    expect(notificationApi.cancelScheduledNotificationAsync).toHaveBeenCalledWith("notif-old");
+    expect(useSessionStore.getState().plans[0].reminderNotificationId).toBeUndefined();
   });
 
   it("openPlanInCalendar repairs missing event and opens new event", async () => {
@@ -275,6 +382,7 @@ describe("useCalendar", () => {
     expect(state.sessions.find((s) => s.id === "s2")?.calendarEventId).toBeUndefined();
     expect(state.plans.find((p) => p.id === "p1")?.calendarEventId).toBe("ok-plan-event");
     expect(state.plans.find((p) => p.id === "p2")?.calendarEventId).toBeUndefined();
+    expect(state.plans.find((p) => p.id === "p2")?.reminderNotificationId).toBe("notif-1");
   });
 
   it("refreshSessionFromCalendar updates local session timing fields", async () => {
@@ -360,6 +468,8 @@ describe("useCalendar", () => {
     });
 
     expect(useSessionStore.getState().plans[0].calendarEventId).toBeUndefined();
+    expect(notificationApi.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(useSessionStore.getState().plans[0].reminderNotificationId).toBe("notif-1");
   });
 
   it("refreshAllFromCalendar returns aggregated update and cleared counts", async () => {
@@ -445,6 +555,8 @@ describe("useCalendar", () => {
     expect(useSessionStore.getState().plans).toHaveLength(1);
     expect(useSessionStore.getState().plans[0].calendarEventId).toBeUndefined();
     expect(useSessionStore.getState().plans[0].title).toBe("Local Plan");
+    expect(notificationApi.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(useSessionStore.getState().plans[0].reminderNotificationId).toBe("notif-1");
   });
 
   it("create*ViaSystemCalendar bypasses permission precheck and keeps Android no-id unlinked", async () => {
@@ -484,6 +596,8 @@ describe("useCalendar", () => {
 
     expect(calendarApi.deleteCalendarEvent).toHaveBeenCalledWith("event-plan-unsync");
     expect(useSessionStore.getState().plans[0].calendarEventId).toBeUndefined();
+    expect(notificationApi.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(useSessionStore.getState().plans[0].reminderNotificationId).toBe("notif-1");
   });
 
   it("unsyncObservationPlansBatch returns success/skipped/failed summary", async () => {
@@ -512,6 +626,16 @@ describe("useCalendar", () => {
     expect(statePlans.find((p) => p.id === "plan-unsync-1")?.calendarEventId).toBeUndefined();
     expect(statePlans.find((p) => p.id === "plan-unsync-2")?.calendarEventId).toBeUndefined();
     expect(statePlans.find((p) => p.id === "plan-unsync-3")?.calendarEventId).toBeUndefined();
+    expect(notificationApi.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
+    expect(statePlans.find((p) => p.id === "plan-unsync-1")?.reminderNotificationId).toBe(
+      "notif-1",
+    );
+    expect(
+      statePlans.find((p) => p.id === "plan-unsync-2")?.reminderNotificationId,
+    ).toBeUndefined();
+    expect(statePlans.find((p) => p.id === "plan-unsync-3")?.reminderNotificationId).toBe(
+      "notif-1",
+    );
   });
 
   it("editSessionInCalendar refreshes local session when action is done", async () => {

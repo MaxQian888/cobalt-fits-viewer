@@ -53,7 +53,7 @@ export function useTargetSearch() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
 
   // 防抖处理
-  const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (debounceTimer.current) {

@@ -26,6 +26,7 @@ import { useSettingsStore } from "../../stores/app/useSettingsStore";
 import { useTargetStore } from "../../stores/observation/useTargetStore";
 import type { ObservationPlan } from "../../lib/fits/types";
 import { resolveTargetId, resolveTargetName } from "../../lib/targets/targetRefs";
+import type { PlanReminderIssue } from "../../lib/notifications/planReminders";
 import { ChipInputField } from "./ChipInputField";
 import { EquipmentFields } from "./EquipmentFields";
 
@@ -64,10 +65,31 @@ export function PlanObservationSheet({
   const mutedColor = useThemeColor("muted");
   const { isLandscape } = useScreenOrientation();
   const compact = isLandscape;
-  const { createObservationPlan, updateObservationPlan, plans, syncing } = useCalendar();
+  const {
+    createObservationPlan,
+    updateObservationPlan,
+    plans,
+    syncing,
+    consumeLastPlanReminderIssue,
+  } = useCalendar();
   const defaultReminderMinutes = useSettingsStore((s) => s.defaultReminderMinutes);
   const targetCatalog = useTargetStore((s) => s.targets);
   const isEditMode = !!existingPlan;
+
+  const reminderIssueMessage = useCallback(
+    (issue: PlanReminderIssue): string => {
+      switch (issue) {
+        case "permissionDenied":
+          return t("sessions.planReminderPermissionDenied");
+        case "unavailable":
+          return t("sessions.planReminderUnavailable");
+        case "scheduleFailed":
+        default:
+          return t("sessions.planReminderScheduleFailed");
+      }
+    },
+    [t],
+  );
 
   const makeDefaultStart = useCallback((base?: Date) => {
     const d = base ? new Date(base) : new Date();
@@ -261,7 +283,12 @@ export function PlanObservationSheet({
           location: location || undefined,
         });
         if (success) {
-          Alert.alert(t("common.success"), t("sessions.planUpdated"));
+          const issue =
+            typeof consumeLastPlanReminderIssue === "function"
+              ? consumeLastPlanReminderIssue()
+              : null;
+          const warning = issue ? `\n\n${reminderIssueMessage(issue)}` : "";
+          Alert.alert(t("common.success"), `${t("sessions.planUpdated")}${warning}`);
           onClose();
         }
         return;
@@ -281,7 +308,12 @@ export function PlanObservationSheet({
       });
 
       if (success) {
-        Alert.alert(t("common.success"), t("sessions.planCreated"));
+        const issue =
+          typeof consumeLastPlanReminderIssue === "function"
+            ? consumeLastPlanReminderIssue()
+            : null;
+        const warning = issue ? `\n\n${reminderIssueMessage(issue)}` : "";
+        Alert.alert(t("common.success"), `${t("sessions.planCreated")}${warning}`);
         resetForm();
         onClose();
       }
@@ -370,352 +402,377 @@ export function PlanObservationSheet({
             <BottomSheet.Close />
           </View>
 
-          <BottomSheetScrollView
-            style={{ flex: 1 }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: insets.bottom + (compact ? 8 : 16) }}
-          >
-            {/* Target Name */}
-            <TextField isRequired className="mb-3">
-              <Label>{t("sessions.targetName")}</Label>
-              <Input
-                value={targetName}
-                onChangeText={(value) => {
-                  setTargetName(value);
-                  if (
-                    selectedTargetId &&
-                    selectedTargetName &&
-                    selectedTargetName.toLowerCase() !== value.trim().toLowerCase()
-                  ) {
-                    setSelectedTargetId(undefined);
-                  }
-                }}
-                placeholder="e.g. M42, NGC 7000..."
-              />
-            </TextField>
-            {targetSuggestions.length > 0 && (
-              <View className="mb-3 flex-row flex-wrap gap-2">
-                {targetSuggestions.map((target) => (
-                  <Chip
-                    key={target.id}
-                    size="sm"
-                    variant={selectedTargetId === target.id ? "primary" : "secondary"}
-                    onPress={() => {
-                      setSelectedTargetId(target.id);
-                      setTargetName(target.name);
-                    }}
-                  >
-                    <Chip.Label className="text-[9px]">{target.name}</Chip.Label>
-                  </Chip>
-                ))}
-              </View>
-            )}
-
-            {/* Title (optional) */}
-            <TextField className="mb-3">
-              <Label>{t("sessions.planTitle")}</Label>
-              <Input
-                value={title}
-                onChangeText={setTitle}
-                placeholder={targetName || t("sessions.planTitle")}
-              />
-            </TextField>
-
-            {/* Date & Time Info */}
-            <Card variant="secondary" className="mb-3">
-              <Card.Body className="px-3 py-2">
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-2">
-                    <Ionicons name="calendar-outline" size={14} color={mutedColor} />
-                    <Text className="text-xs text-muted">{t("sessions.plannedDate")}</Text>
-                  </View>
-                  <View className="flex-row items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => shiftPlanDays(-1)}
-                      accessibilityLabel={t("sessions.shiftDayBackward")}
-                    >
-                      <Ionicons name="chevron-back-outline" size={12} color={mutedColor} />
-                    </Button>
-                    <Text className="text-xs font-medium text-foreground">
-                      {toLocalDateKey(startDate)}
-                    </Text>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => shiftPlanDays(1)}
-                      accessibilityLabel={t("sessions.shiftDayForward")}
-                    >
-                      <Ionicons name="chevron-forward-outline" size={12} color={mutedColor} />
-                    </Button>
-                  </View>
-                </View>
-                <Separator className="my-1.5" />
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-2">
-                    <Ionicons name="time-outline" size={14} color={mutedColor} />
-                    <Text className="text-xs text-muted">{t("sessions.startTime")}</Text>
-                  </View>
-                  <View className="flex-row items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => adjustTime("start", "hour", -1)}
-                    >
-                      <Ionicons name="remove" size={12} color={mutedColor} />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => adjustTime("start", "minute", -5)}
-                    >
-                      <Ionicons name="play-back-outline" size={11} color={mutedColor} />
-                    </Button>
-                    <Text className="text-xs font-medium text-foreground w-12 text-center">
-                      {formatTimeHHMM(startDate)}
-                    </Text>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => adjustTime("start", "minute", 5)}
-                    >
-                      <Ionicons name="play-forward-outline" size={11} color={mutedColor} />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => adjustTime("start", "hour", 1)}
-                    >
-                      <Ionicons name="add" size={12} color={mutedColor} />
-                    </Button>
-                  </View>
-                </View>
-                <Separator className="my-1.5" />
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-2">
-                    <Ionicons name="time-outline" size={14} color={mutedColor} />
-                    <Text className="text-xs text-muted">{t("sessions.endTime")}</Text>
-                  </View>
-                  <View className="flex-row items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => adjustTime("end", "hour", -1)}
-                    >
-                      <Ionicons name="remove" size={12} color={mutedColor} />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => adjustTime("end", "minute", -5)}
-                    >
-                      <Ionicons name="play-back-outline" size={11} color={mutedColor} />
-                    </Button>
-                    <Text className="text-xs font-medium text-foreground w-12 text-center">
-                      {formatTimeHHMM(endDate)}
-                    </Text>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => adjustTime("end", "minute", 5)}
-                    >
-                      <Ionicons name="play-forward-outline" size={11} color={mutedColor} />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      onPress={() => adjustTime("end", "hour", 1)}
-                    >
-                      <Ionicons name="add" size={12} color={mutedColor} />
-                    </Button>
-                  </View>
-                </View>
-                <Separator className="my-1.5" />
-                <View className="flex-row items-start justify-between gap-2">
-                  <Text className="text-xs text-muted">{t("sessions.quickDuration")}</Text>
-                  <View className="flex-row flex-wrap justify-end gap-1.5">
-                    {DURATION_PRESETS.map((preset) => (
-                      <Chip
-                        key={preset.value}
-                        size="sm"
-                        variant="secondary"
-                        onPress={() => applyDurationPreset(preset.value)}
-                      >
-                        <Chip.Label className="text-[9px]">
-                          {t(`sessions.durationPresets.${preset.labelKey}`)}
-                        </Chip.Label>
-                      </Chip>
-                    ))}
-                  </View>
-                </View>
-              </Card.Body>
-            </Card>
-            {draftConflicts.length > 0 && (
-              <Card variant="secondary" className="mb-3 border border-danger/40">
-                <Card.Body className="flex-row items-center gap-2 px-3 py-2">
-                  <Ionicons name="warning-outline" size={14} color="#ef4444" />
-                  <Text className="text-xs text-danger">
-                    {t("sessions.planConflictDetected")} ({draftConflicts.length})
-                  </Text>
-                </Card.Body>
-              </Card>
-            )}
-
-            {/* Equipment & Location */}
-            <View className={compact ? "flex-row gap-3 mb-3" : ""}>
-              <Card variant="secondary" className={compact ? "flex-1" : "mb-3"}>
-                <Card.Body className={compact ? "gap-2 p-2" : "gap-3 p-3"}>
-                  <Text className="text-xs font-semibold text-foreground">
-                    {t("sessions.equipment")}
-                  </Text>
-                  <EquipmentFields
-                    telescope={equip.telescope}
-                    camera={equip.camera}
-                    mount={equip.mount}
-                    onTelescopeChange={equip.setTelescope}
-                    onCameraChange={equip.setCamera}
-                    onMountChange={equip.setMount}
-                  />
-                  <ChipInputField
-                    label={t("sessions.filters")}
-                    items={equip.filters}
-                    inputValue={equip.filterInput}
-                    onInputChange={equip.setFilterInput}
-                    onAdd={equip.addFilter}
-                    onRemove={equip.removeFilter}
-                    placeholder={t("sessions.filterPlaceholder")}
-                  />
-                </Card.Body>
-              </Card>
-
-              <Card variant="secondary" className={compact ? "flex-1" : "mb-3"}>
-                <Card.Body className={compact ? "gap-2 p-2" : "gap-3 p-3"}>
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-xs font-semibold text-foreground">
-                      {t("sessions.location")}
-                    </Text>
-                    <Button size="sm" variant="ghost" onPress={handleUseCurrentLocation}>
-                      <Ionicons name="locate-outline" size={14} color={mutedColor} />
-                      {!compact && <Button.Label>{t("sessions.useCurrentLocation")}</Button.Label>}
-                    </Button>
-                  </View>
-                  <TextField>
-                    <Label>{t("sessions.locationName")}</Label>
-                    <Input
-                      value={loc.locationName}
-                      onChangeText={loc.setLocationName}
-                      placeholder={t("sessions.locationNamePlaceholder")}
-                    />
-                  </TextField>
-                  <View className="flex-row gap-2">
-                    <TextField className="flex-1">
-                      <Label>{t("sessions.latitude")}</Label>
-                      <Input
-                        value={loc.latitudeInput}
-                        onChangeText={loc.setLatitudeInput}
-                        placeholder="e.g. 39.9042"
-                        keyboardType="decimal-pad"
-                      />
-                    </TextField>
-                    <TextField className="flex-1">
-                      <Label>{t("sessions.longitude")}</Label>
-                      <Input
-                        value={loc.longitudeInput}
-                        onChangeText={loc.setLongitudeInput}
-                        placeholder="e.g. 116.4074"
-                        keyboardType="decimal-pad"
-                      />
-                    </TextField>
-                  </View>
-                </Card.Body>
-              </Card>
-            </View>
-
-            {/* Reminder & Status */}
-            <View className={compact ? "flex-row gap-4 mb-3" : ""}>
-              <View className={compact ? "flex-1" : ""}>
-                <Text className="mb-1.5 text-xs font-medium text-muted">
-                  {t("sessions.reminderTime")}
-                </Text>
-                <View className={`${compact ? "mb-0" : "mb-3"} flex-row flex-wrap gap-2`}>
-                  {REMINDER_OPTIONS.map((opt) => {
-                    const isActive = reminderMinutes === opt.value;
-                    return (
-                      <Chip
-                        key={opt.value}
-                        size="sm"
-                        variant={isActive ? "primary" : "secondary"}
-                        color={isActive ? "accent" : "default"}
-                        onPress={() => setReminderMinutes(opt.value)}
-                      >
-                        <Chip.Label>{t(`sessions.reminderOptions.${opt.labelKey}`)}</Chip.Label>
-                      </Chip>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View className={compact ? "flex-1" : ""}>
-                <Text className="mb-1.5 text-xs font-medium text-muted">
-                  {t("sessions.planStatus")}
-                </Text>
-                <View className={`${compact ? "mb-0" : "mb-3"} flex-row flex-wrap gap-2`}>
-                  {(["planned", "completed", "cancelled"] as const).map((s) => {
-                    const isActive = status === s;
-                    return (
-                      <Chip
-                        key={s}
-                        size="sm"
-                        variant={isActive ? "primary" : "secondary"}
-                        onPress={() => setStatus(s)}
-                      >
-                        <Chip.Label>{t(`sessions.status.${s}`)}</Chip.Label>
-                      </Chip>
-                    );
-                  })}
-                </View>
-              </View>
-            </View>
-
-            {/* Notes */}
-            <TextField className="mb-4">
-              <Label>{t("sessions.notes")}</Label>
-              <TextArea
-                value={notes}
-                onChangeText={setNotes}
-                placeholder={t("sessions.notes")}
-                numberOfLines={2}
-              />
-            </TextField>
-
-            {/* Create Button */}
-            <Button
-              onPress={handleCreate}
-              isDisabled={syncing || !targetName.trim()}
-              className="w-full"
+          <View testID="e2e-sheet-plan-observation" style={{ flex: 1 }}>
+            <BottomSheetScrollView
+              style={{ flex: 1 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: insets.bottom + (compact ? 8 : 16) }}
             >
-              <Ionicons name="calendar" size={16} color="#fff" />
-              <Button.Label>
-                {syncing
-                  ? t("common.loading")
-                  : isEditMode
-                    ? t("common.save")
-                    : t("sessions.createEvent")}
-              </Button.Label>
-            </Button>
-          </BottomSheetScrollView>
+              {/* Target Name */}
+              <TextField isRequired className="mb-3">
+                <Label>{t("sessions.targetName")}</Label>
+                <Input
+                  testID="e2e-input-plan-target"
+                  value={targetName}
+                  onChangeText={(value) => {
+                    setTargetName(value);
+                    if (
+                      selectedTargetId &&
+                      selectedTargetName &&
+                      selectedTargetName.toLowerCase() !== value.trim().toLowerCase()
+                    ) {
+                      setSelectedTargetId(undefined);
+                    }
+                  }}
+                  placeholder="e.g. M42, NGC 7000..."
+                />
+              </TextField>
+              {targetSuggestions.length > 0 && (
+                <View className="mb-3 flex-row flex-wrap gap-2">
+                  {targetSuggestions.map((target) => (
+                    <Chip
+                      key={target.id}
+                      size="sm"
+                      variant={selectedTargetId === target.id ? "primary" : "secondary"}
+                      onPress={() => {
+                        setSelectedTargetId(target.id);
+                        setTargetName(target.name);
+                      }}
+                    >
+                      <Chip.Label className="text-[9px]">{target.name}</Chip.Label>
+                    </Chip>
+                  ))}
+                </View>
+              )}
+
+              {/* Title (optional) */}
+              <TextField className="mb-3">
+                <Label>{t("sessions.planTitle")}</Label>
+                <Input
+                  testID="e2e-input-plan-title"
+                  value={title}
+                  onChangeText={setTitle}
+                  placeholder={targetName || t("sessions.planTitle")}
+                />
+              </TextField>
+
+              {/* Date & Time Info */}
+              <Card variant="secondary" className="mb-3">
+                <Card.Body className="px-3 py-2">
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-row items-center gap-2">
+                      <Ionicons name="calendar-outline" size={14} color={mutedColor} />
+                      <Text className="text-xs text-muted">{t("sessions.plannedDate")}</Text>
+                    </View>
+                    <View className="flex-row items-center gap-1">
+                      <Button
+                        testID="e2e-action-plan-shift-day-backward"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => shiftPlanDays(-1)}
+                        accessibilityLabel={t("sessions.shiftDayBackward")}
+                      >
+                        <Ionicons name="chevron-back-outline" size={12} color={mutedColor} />
+                      </Button>
+                      <Text className="text-xs font-medium text-foreground">
+                        {toLocalDateKey(startDate)}
+                      </Text>
+                      <Button
+                        testID="e2e-action-plan-shift-day-forward"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => shiftPlanDays(1)}
+                        accessibilityLabel={t("sessions.shiftDayForward")}
+                      >
+                        <Ionicons name="chevron-forward-outline" size={12} color={mutedColor} />
+                      </Button>
+                    </View>
+                  </View>
+                  <Separator className="my-1.5" />
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-row items-center gap-2">
+                      <Ionicons name="time-outline" size={14} color={mutedColor} />
+                      <Text className="text-xs text-muted">{t("sessions.startTime")}</Text>
+                    </View>
+                    <View className="flex-row items-center gap-1">
+                      <Button
+                        testID="e2e-action-plan-start-hour-minus"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => adjustTime("start", "hour", -1)}
+                      >
+                        <Ionicons name="remove" size={12} color={mutedColor} />
+                      </Button>
+                      <Button
+                        testID="e2e-action-plan-start-minute-minus"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => adjustTime("start", "minute", -5)}
+                      >
+                        <Ionicons name="play-back-outline" size={11} color={mutedColor} />
+                      </Button>
+                      <Text className="text-xs font-medium text-foreground w-12 text-center">
+                        {formatTimeHHMM(startDate)}
+                      </Text>
+                      <Button
+                        testID="e2e-action-plan-start-minute-plus"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => adjustTime("start", "minute", 5)}
+                      >
+                        <Ionicons name="play-forward-outline" size={11} color={mutedColor} />
+                      </Button>
+                      <Button
+                        testID="e2e-action-plan-start-hour-plus"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => adjustTime("start", "hour", 1)}
+                      >
+                        <Ionicons name="add" size={12} color={mutedColor} />
+                      </Button>
+                    </View>
+                  </View>
+                  <Separator className="my-1.5" />
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-row items-center gap-2">
+                      <Ionicons name="time-outline" size={14} color={mutedColor} />
+                      <Text className="text-xs text-muted">{t("sessions.endTime")}</Text>
+                    </View>
+                    <View className="flex-row items-center gap-1">
+                      <Button
+                        testID="e2e-action-plan-end-hour-minus"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => adjustTime("end", "hour", -1)}
+                      >
+                        <Ionicons name="remove" size={12} color={mutedColor} />
+                      </Button>
+                      <Button
+                        testID="e2e-action-plan-end-minute-minus"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => adjustTime("end", "minute", -5)}
+                      >
+                        <Ionicons name="play-back-outline" size={11} color={mutedColor} />
+                      </Button>
+                      <Text className="text-xs font-medium text-foreground w-12 text-center">
+                        {formatTimeHHMM(endDate)}
+                      </Text>
+                      <Button
+                        testID="e2e-action-plan-end-minute-plus"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => adjustTime("end", "minute", 5)}
+                      >
+                        <Ionicons name="play-forward-outline" size={11} color={mutedColor} />
+                      </Button>
+                      <Button
+                        testID="e2e-action-plan-end-hour-plus"
+                        size="sm"
+                        variant="ghost"
+                        isIconOnly
+                        onPress={() => adjustTime("end", "hour", 1)}
+                      >
+                        <Ionicons name="add" size={12} color={mutedColor} />
+                      </Button>
+                    </View>
+                  </View>
+                  <Separator className="my-1.5" />
+                  <View className="flex-row items-start justify-between gap-2">
+                    <Text className="text-xs text-muted">{t("sessions.quickDuration")}</Text>
+                    <View className="flex-row flex-wrap justify-end gap-1.5">
+                      {DURATION_PRESETS.map((preset) => (
+                        <Chip
+                          key={preset.value}
+                          testID={`e2e-action-plan-duration-${preset.value}`}
+                          size="sm"
+                          variant="secondary"
+                          onPress={() => applyDurationPreset(preset.value)}
+                        >
+                          <Chip.Label className="text-[9px]">
+                            {t(`sessions.durationPresets.${preset.labelKey}`)}
+                          </Chip.Label>
+                        </Chip>
+                      ))}
+                    </View>
+                  </View>
+                </Card.Body>
+              </Card>
+              {draftConflicts.length > 0 && (
+                <Card variant="secondary" className="mb-3 border border-danger/40">
+                  <Card.Body className="flex-row items-center gap-2 px-3 py-2">
+                    <Ionicons name="warning-outline" size={14} color="#ef4444" />
+                    <Text className="text-xs text-danger">
+                      {t("sessions.planConflictDetected")} ({draftConflicts.length})
+                    </Text>
+                  </Card.Body>
+                </Card>
+              )}
+
+              {/* Equipment & Location */}
+              <View className={compact ? "flex-row gap-3 mb-3" : ""}>
+                <Card variant="secondary" className={compact ? "flex-1" : "mb-3"}>
+                  <Card.Body className={compact ? "gap-2 p-2" : "gap-3 p-3"}>
+                    <Text className="text-xs font-semibold text-foreground">
+                      {t("sessions.equipment")}
+                    </Text>
+                    <EquipmentFields
+                      telescope={equip.telescope}
+                      camera={equip.camera}
+                      mount={equip.mount}
+                      onTelescopeChange={equip.setTelescope}
+                      onCameraChange={equip.setCamera}
+                      onMountChange={equip.setMount}
+                    />
+                    <ChipInputField
+                      label={t("sessions.filters")}
+                      items={equip.filters}
+                      inputValue={equip.filterInput}
+                      onInputChange={equip.setFilterInput}
+                      onAdd={equip.addFilter}
+                      onRemove={equip.removeFilter}
+                      placeholder={t("sessions.filterPlaceholder")}
+                    />
+                  </Card.Body>
+                </Card>
+
+                <Card variant="secondary" className={compact ? "flex-1" : "mb-3"}>
+                  <Card.Body className={compact ? "gap-2 p-2" : "gap-3 p-3"}>
+                    <View className="flex-row items-center justify-between">
+                      <Text className="text-xs font-semibold text-foreground">
+                        {t("sessions.location")}
+                      </Text>
+                      <Button
+                        testID="e2e-action-plan-use-current-location"
+                        size="sm"
+                        variant="ghost"
+                        onPress={handleUseCurrentLocation}
+                      >
+                        <Ionicons name="locate-outline" size={14} color={mutedColor} />
+                        {!compact && (
+                          <Button.Label>{t("sessions.useCurrentLocation")}</Button.Label>
+                        )}
+                      </Button>
+                    </View>
+                    <TextField>
+                      <Label>{t("sessions.locationName")}</Label>
+                      <Input
+                        value={loc.locationName}
+                        onChangeText={loc.setLocationName}
+                        placeholder={t("sessions.locationNamePlaceholder")}
+                      />
+                    </TextField>
+                    <View className="flex-row gap-2">
+                      <TextField className="flex-1">
+                        <Label>{t("sessions.latitude")}</Label>
+                        <Input
+                          value={loc.latitudeInput}
+                          onChangeText={loc.setLatitudeInput}
+                          placeholder="e.g. 39.9042"
+                          keyboardType="decimal-pad"
+                        />
+                      </TextField>
+                      <TextField className="flex-1">
+                        <Label>{t("sessions.longitude")}</Label>
+                        <Input
+                          value={loc.longitudeInput}
+                          onChangeText={loc.setLongitudeInput}
+                          placeholder="e.g. 116.4074"
+                          keyboardType="decimal-pad"
+                        />
+                      </TextField>
+                    </View>
+                  </Card.Body>
+                </Card>
+              </View>
+
+              {/* Reminder & Status */}
+              <View className={compact ? "flex-row gap-4 mb-3" : ""}>
+                <View className={compact ? "flex-1" : ""}>
+                  <Text className="mb-1.5 text-xs font-medium text-muted">
+                    {t("sessions.reminderTime")}
+                  </Text>
+                  <View className={`${compact ? "mb-0" : "mb-3"} flex-row flex-wrap gap-2`}>
+                    {REMINDER_OPTIONS.map((opt) => {
+                      const isActive = reminderMinutes === opt.value;
+                      return (
+                        <Chip
+                          key={opt.value}
+                          testID={`e2e-action-plan-reminder-${opt.value}`}
+                          size="sm"
+                          variant={isActive ? "primary" : "secondary"}
+                          color={isActive ? "accent" : "default"}
+                          onPress={() => setReminderMinutes(opt.value)}
+                        >
+                          <Chip.Label>{t(`sessions.reminderOptions.${opt.labelKey}`)}</Chip.Label>
+                        </Chip>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View className={compact ? "flex-1" : ""}>
+                  <Text className="mb-1.5 text-xs font-medium text-muted">
+                    {t("sessions.planStatus")}
+                  </Text>
+                  <View className={`${compact ? "mb-0" : "mb-3"} flex-row flex-wrap gap-2`}>
+                    {(["planned", "completed", "cancelled"] as const).map((s) => {
+                      const isActive = status === s;
+                      return (
+                        <Chip
+                          key={s}
+                          testID={`e2e-action-plan-status-${s}`}
+                          size="sm"
+                          variant={isActive ? "primary" : "secondary"}
+                          onPress={() => setStatus(s)}
+                        >
+                          <Chip.Label>{t(`sessions.status.${s}`)}</Chip.Label>
+                        </Chip>
+                      );
+                    })}
+                  </View>
+                </View>
+              </View>
+
+              {/* Notes */}
+              <TextField className="mb-4">
+                <Label>{t("sessions.notes")}</Label>
+                <TextArea
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder={t("sessions.notes")}
+                  numberOfLines={2}
+                />
+              </TextField>
+
+              {/* Create Button */}
+              <Button
+                testID="e2e-action-plan-save"
+                onPress={handleCreate}
+                isDisabled={syncing || !targetName.trim()}
+                className="w-full"
+              >
+                <Ionicons name="calendar" size={16} color="#fff" />
+                <Button.Label>
+                  {syncing
+                    ? t("common.loading")
+                    : isEditMode
+                      ? t("common.save")
+                      : t("sessions.createEvent")}
+                </Button.Label>
+              </Button>
+            </BottomSheetScrollView>
+          </View>
         </BottomSheet.Content>
       </BottomSheet.Portal>
     </BottomSheet>

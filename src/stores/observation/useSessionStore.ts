@@ -119,11 +119,17 @@ function migrateSession(session: LegacyObservationSession): ObservationSession {
 }
 
 function migratePlan(plan: ObservationPlan): ObservationPlan {
+  const reminderNotificationId =
+    typeof (plan as unknown as { reminderNotificationId?: unknown }).reminderNotificationId ===
+    "string"
+      ? (plan as unknown as { reminderNotificationId?: string }).reminderNotificationId
+      : undefined;
   return {
     ...plan,
     targetName: plan.targetName?.trim() ?? "",
     targetId: plan.targetId,
     status: plan.status ?? "planned",
+    reminderNotificationId,
   };
 }
 

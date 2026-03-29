@@ -86,6 +86,7 @@ const mockReconcileSessionsFromLinkedFiles = jest.fn(() => ({
   changed: false,
   sessionIds: ["s1", "s2"],
 }));
+const mockPlanObservationSheetProps = jest.fn();
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({
@@ -224,7 +225,28 @@ jest.mock("../../../components/sessions/PlanCard", () => ({
 }));
 
 jest.mock("../../../components/sessions/PlanObservationSheet", () => ({
-  PlanObservationSheet: () => null,
+  PlanObservationSheet: (props: Record<string, unknown>) => {
+    mockPlanObservationSheetProps(props);
+    if (!props.visible) return null;
+    const ReactLocal = require("react");
+    const { View, Text } = require("react-native");
+    return ReactLocal.createElement(
+      View,
+      { testID: "plan-observation-sheet" },
+      ReactLocal.createElement(
+        Text,
+        { testID: "plan-observation-sheet-mode" },
+        props.existingPlan ? "edit" : "create",
+      ),
+      props.existingPlan
+        ? ReactLocal.createElement(
+            Text,
+            { testID: "plan-observation-sheet-plan-id" },
+            (props.existingPlan as { id: string }).id,
+          )
+        : null,
+    );
+  },
 }));
 
 jest.mock("../../../components/sessions/SessionCard", () => ({
@@ -259,21 +281,49 @@ jest.mock("../../../components/sessions/PlanActionSheet", () => ({
     visible,
     plan,
     onCreateSession,
+    onEdit,
+    onDelete,
   }: {
     visible: boolean;
     plan: { id: string } | null;
     onCreateSession?: (plan: { id: string }) => void;
+    onEdit?: (plan: { id: string }) => void;
+    onDelete?: (plan: { id: string }) => void;
   }) => {
     if (!visible || !plan) return null;
     const ReactLocal = require("react");
     const { Pressable, Text } = require("react-native");
     return ReactLocal.createElement(
-      Pressable,
-      {
-        testID: "plan-action-create-session",
-        onPress: () => onCreateSession?.(plan),
-      },
-      ReactLocal.createElement(Text, null, "create-session"),
+      ReactLocal.Fragment,
+      null,
+      ReactLocal.createElement(
+        Pressable,
+        {
+          testID: "plan-action-create-session",
+          onPress: () => onCreateSession?.(plan),
+        },
+        ReactLocal.createElement(Text, null, "create-session"),
+      ),
+      onEdit
+        ? ReactLocal.createElement(
+            Pressable,
+            {
+              testID: "plan-action-edit",
+              onPress: () => onEdit(plan),
+            },
+            ReactLocal.createElement(Text, null, "edit-plan"),
+          )
+        : null,
+      onDelete
+        ? ReactLocal.createElement(
+            Pressable,
+            {
+              testID: "plan-action-delete",
+              onPress: () => onDelete(plan),
+            },
+            ReactLocal.createElement(Text, null, "delete-plan"),
+          )
+        : null,
     );
   },
 }));
@@ -468,6 +518,7 @@ describe("(tabs)/sessions.tsx", () => {
     mockResponsiveLayout.isLandscape = false;
     mockResponsiveLayout.isLandscapeTablet = false;
     mockObservationCalendarProps.mockClear();
+    mockPlanObservationSheetProps.mockClear();
     consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
     alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
   });
@@ -570,6 +621,38 @@ describe("(tabs)/sessions.tsx", () => {
 
     expect(screen.getByTestId("plan-card-plan-overdue")).toBeTruthy();
     expect(screen.queryByTestId("plan-card-plan-future")).toBeNull();
+  });
+
+  it("opens the plan sheet from the toolbar in create mode", () => {
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__sessions-open-plan"));
+
+    expect(screen.getByTestId("plan-observation-sheet")).toBeTruthy();
+    expect(screen.getByTestId("plan-observation-sheet-mode").props.children).toBe("create");
+    const lastCall = mockPlanObservationSheetProps.mock.calls.at(-1)?.[0];
+    expect(lastCall?.existingPlan).toBeUndefined();
+  });
+
+  it("opens the plan sheet in edit mode when a plan card is pressed", () => {
+    mockPlans = [
+      {
+        id: "plan-edit",
+        title: "Editable Plan",
+        targetName: "M42",
+        startDate: "2026-01-01T20:00:00.000Z",
+        endDate: "2026-01-01T22:00:00.000Z",
+        reminderMinutes: 30,
+        createdAt: 1,
+        status: "planned",
+      },
+    ];
+
+    render(<Screen />);
+    fireEvent.press(screen.getByTestId("plan-card-plan-edit"));
+
+    expect(screen.getByTestId("plan-observation-sheet-mode").props.children).toBe("edit");
+    expect(screen.getByTestId("plan-observation-sheet-plan-id").props.children).toBe("plan-edit");
   });
 
   it("supports plan multi-select and batch status updates", async () => {
@@ -738,6 +821,71 @@ describe("(tabs)/sessions.tsx", () => {
     );
   });
 
+  it("shows summary dialog for batch plan unsync actions", async () => {
+    mockPlans = [
+      {
+        id: "plan-unsync",
+        title: "Unsync Plan",
+        targetName: "M42",
+        startDate: "2026-01-01T20:00:00.000Z",
+        endDate: "2026-01-01T22:00:00.000Z",
+        reminderMinutes: 30,
+        createdAt: 1,
+        status: "planned",
+        calendarEventId: "evt-1",
+      },
+    ];
+
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__plans-open-selection"));
+    fireEvent.press(screen.getByTestId("plan-card-plan-unsync"));
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__plans-selection-batch-unsync"));
+
+    await waitFor(() => {
+      expect(mockUnsyncObservationPlansBatch).toHaveBeenCalledWith([
+        expect.objectContaining({ id: "plan-unsync" }),
+      ]);
+    });
+    expect(screen.getByTestId("summary-dialog-title").props.children).toBe(
+      "sessions.batchUnsyncPlans",
+    );
+  });
+
+  it("confirms and deletes selected plans in batch mode", async () => {
+    mockPlans = [
+      {
+        id: "plan-delete",
+        title: "Delete Plan",
+        targetName: "M42",
+        startDate: "2026-01-01T20:00:00.000Z",
+        endDate: "2026-01-01T22:00:00.000Z",
+        reminderMinutes: 30,
+        createdAt: 1,
+        status: "planned",
+      },
+    ];
+
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__plans-open-selection"));
+    fireEvent.press(screen.getByTestId("plan-card-plan-delete"));
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__plans-selection-delete"));
+
+    const buttons = alertSpy.mock.calls.at(-1)?.[2] as Array<{
+      text: string;
+      onPress?: () => void;
+    }>;
+    buttons.find((button) => button.text === "common.delete")?.onPress?.();
+
+    await waitFor(() => {
+      expect(mockDeleteObservationPlan).toHaveBeenCalledWith("plan-delete");
+    });
+    expect(screen.getByTestId("summary-dialog-title").props.children).toBe(
+      "sessions.batchDeletePlans",
+    );
+  });
+
   it("warns before converting a plan that already has a converted session", () => {
     mockPlans = [
       {
@@ -775,5 +923,29 @@ describe("(tabs)/sessions.tsx", () => {
       expect.any(Array),
     );
     expect(mockAddSession).not.toHaveBeenCalled();
+  });
+
+  it("opens plan editing from the plan action sheet", () => {
+    mockPlans = [
+      {
+        id: "plan-action-edit",
+        title: "Action Edit Plan",
+        targetName: "M42",
+        startDate: "2026-01-01T20:00:00.000Z",
+        endDate: "2026-01-01T22:00:00.000Z",
+        reminderMinutes: 30,
+        createdAt: 1,
+        status: "planned",
+      },
+    ];
+
+    render(<Screen />);
+
+    fireEvent(screen.getByTestId("plan-card-plan-action-edit"), "onLongPress");
+    fireEvent.press(screen.getByTestId("plan-action-edit"));
+
+    expect(screen.getByTestId("plan-observation-sheet-plan-id").props.children).toBe(
+      "plan-action-edit",
+    );
   });
 });

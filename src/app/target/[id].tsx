@@ -80,10 +80,18 @@ export default function TargetDetailScreen() {
 
   if (!target) {
     return (
-      <View className="flex-1 items-center justify-center bg-background">
+      <View
+        testID="e2e-state-target__param_id-no-data"
+        className="flex-1 items-center justify-center bg-background"
+      >
         <Ionicons name="alert-circle-outline" size={48} color={mutedColor} />
         <Text className="mt-4 text-sm text-muted">{t("common.noData")}</Text>
-        <Button variant="outline" className="mt-4" onPress={() => router.back()}>
+        <Button
+          testID="e2e-action-target__param_id-back-empty"
+          variant="outline"
+          className="mt-4"
+          onPress={() => router.back()}
+        >
           <Button.Label>{t("common.goHome")}</Button.Label>
         </Button>
       </View>
@@ -104,33 +112,61 @@ export default function TargetDetailScreen() {
     : [];
   const targetGroupIds = getTargetGroupIds(target.id);
   const targetGroups = groups.filter((group) => targetGroupIds.includes(group.id));
+  const preset = interactionUi.effectivePreset;
   const controlGapClassName = targetActionControlMode === "checkbox" ? "gap-1.5" : "gap-2";
   const toolbarButtonSize = interactionUi.buttonSize;
   const chipSize = interactionUi.chipSize;
   const iconSize = interactionUi.iconSize;
   const compactIconSize = interactionUi.compactIconSize;
   const miniIconSize = interactionUi.miniIconSize;
-  const smallLabelClassName =
-    interactionUi.effectivePreset === "accessible" ? "text-xs" : "text-[10px]";
-  const tinyLabelClassName =
-    interactionUi.effectivePreset === "accessible" ? "text-[11px]" : "text-[9px]";
-  const aliasTextClassName =
-    interactionUi.effectivePreset === "accessible"
-      ? "ml-6 text-xs text-muted"
-      : "ml-6 text-[10px] text-muted";
-  const statsValueClassName =
-    interactionUi.effectivePreset === "accessible"
-      ? "text-2xl font-bold text-foreground"
-      : "text-xl font-bold text-foreground";
-  const statsLabelClassName =
-    interactionUi.effectivePreset === "accessible"
-      ? "text-xs text-muted"
-      : "text-[10px] text-muted";
-  const statusLabelClassName =
-    interactionUi.effectivePreset === "accessible" ? "text-[10px]" : "text-[9px]";
-  const statusDotSize = interactionUi.effectivePreset === "accessible" ? 10 : 8;
-  const statusButtonPaddingClassName =
-    interactionUi.effectivePreset === "accessible" ? "py-3" : "py-2";
+  const smallLabelClassNameByPreset = {
+    accessible: "text-xs",
+    standard: "text-[10px]",
+    compact: "text-[10px]",
+  } as const;
+  const tinyLabelClassNameByPreset = {
+    accessible: "text-[11px]",
+    standard: "text-[9px]",
+    compact: "text-[9px]",
+  } as const;
+  const aliasTextClassNameByPreset = {
+    accessible: "ml-6 text-xs text-muted",
+    standard: "ml-6 text-[10px] text-muted",
+    compact: "ml-6 text-[10px] text-muted",
+  } as const;
+  const statsValueClassNameByPreset = {
+    accessible: "text-2xl font-bold text-foreground",
+    standard: "text-xl font-bold text-foreground",
+    compact: "text-xl font-bold text-foreground",
+  } as const;
+  const statsLabelClassNameByPreset = {
+    accessible: "text-xs text-muted",
+    standard: "text-[10px] text-muted",
+    compact: "text-[10px] text-muted",
+  } as const;
+  const statusLabelClassNameByPreset = {
+    accessible: "text-[10px]",
+    standard: "text-[9px]",
+    compact: "text-[9px]",
+  } as const;
+  const statusDotSizeByPreset = {
+    accessible: 10,
+    standard: 8,
+    compact: 8,
+  } as const;
+  const statusButtonPaddingClassNameByPreset = {
+    accessible: "py-3",
+    standard: "py-2",
+    compact: "py-2",
+  } as const;
+  const smallLabelClassName = smallLabelClassNameByPreset[preset];
+  const tinyLabelClassName = tinyLabelClassNameByPreset[preset];
+  const aliasTextClassName = aliasTextClassNameByPreset[preset];
+  const statsValueClassName = statsValueClassNameByPreset[preset];
+  const statsLabelClassName = statsLabelClassNameByPreset[preset];
+  const statusLabelClassName = statusLabelClassNameByPreset[preset];
+  const statusDotSize = statusDotSizeByPreset[preset];
+  const statusButtonPaddingClassName = statusButtonPaddingClassNameByPreset[preset];
 
   const handleFilePress = (file: FitsMetadata) => {
     router.push(`/viewer/${file.id}`);
@@ -167,6 +203,7 @@ export default function TargetDetailScreen() {
         <View className="mb-4 gap-3">
           <View className="flex-row items-center gap-3">
             <Button
+              testID="e2e-action-target__param_id-back"
               size={toolbarButtonSize}
               isIconOnly
               variant="outline"
@@ -228,7 +265,7 @@ export default function TargetDetailScreen() {
                 label={t("targets.favorites")}
               />
               <PinButton
-                testID="target-detail-pin"
+                testID="e2e-action-target__param_id-toggle-pin"
                 isPinned={target.isPinned}
                 onTogglePinned={() => togglePinned(target.id)}
                 mode={targetActionControlMode}
@@ -236,6 +273,7 @@ export default function TargetDetailScreen() {
                 label={t("targets.pin")}
               />
               <Button
+                testID="e2e-action-target__param_id-share"
                 size={toolbarButtonSize}
                 isIconOnly
                 variant="outline"
@@ -251,6 +289,7 @@ export default function TargetDetailScreen() {
                 <Ionicons name="share-outline" size={iconSize} color={mutedColor} />
               </Button>
               <Button
+                testID="e2e-action-target__param_id-open-edit"
                 size={toolbarButtonSize}
                 isIconOnly
                 variant="outline"
@@ -264,6 +303,7 @@ export default function TargetDetailScreen() {
 
         <View className="flex-row flex-wrap gap-2 mb-4">
           <Button
+            testID="e2e-action-target__param_id-open-ratings"
             size={toolbarButtonSize}
             variant="outline"
             onPress={() => setShowRatingSheet(true)}
@@ -274,6 +314,7 @@ export default function TargetDetailScreen() {
             </Button.Label>
           </Button>
           <Button
+            testID="e2e-action-target__param_id-open-best-image"
             size={toolbarButtonSize}
             variant="outline"
             onPress={() => setShowBestSelector(true)}
@@ -284,6 +325,7 @@ export default function TargetDetailScreen() {
             </Button.Label>
           </Button>
           <Button
+            testID="e2e-action-target__param_id-open-equipment"
             size={toolbarButtonSize}
             variant="outline"
             onPress={() => setShowEquipmentSheet(true)}
@@ -294,6 +336,7 @@ export default function TargetDetailScreen() {
             </Button.Label>
           </Button>
           <Button
+            testID="e2e-action-target__param_id-open-history"
             size={toolbarButtonSize}
             variant="outline"
             onPress={() => setShowHistorySheet(true)}
@@ -304,6 +347,7 @@ export default function TargetDetailScreen() {
             </Button.Label>
           </Button>
           <Button
+            testID="e2e-action-target__param_id-open-groups"
             size={toolbarButtonSize}
             variant="outline"
             onPress={() => setShowGroupAssignmentSheet(true)}
@@ -492,6 +536,7 @@ export default function TargetDetailScreen() {
               </Text>
               {targetFiles.length > 0 && (
                 <Button
+                  testID="e2e-action-target__param_id-open-gallery"
                   size={toolbarButtonSize}
                   variant="ghost"
                   onPress={() => {

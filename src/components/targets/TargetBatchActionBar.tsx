@@ -44,13 +44,23 @@ export const TargetBatchActionBar = React.memo(function TargetBatchActionBar({
   return (
     <View className="flex-row items-center justify-between bg-surface-secondary px-4 py-2">
       <View className="flex-row items-center gap-2">
-        <Button size="sm" variant="ghost" onPress={onExitSelectionMode}>
+        <Button
+          testID="e2e-action-tabs__targets-selection-exit"
+          size="sm"
+          variant="ghost"
+          onPress={onExitSelectionMode}
+        >
           <Ionicons name="close" size={18} color={mutedColor} />
         </Button>
         <Text className="text-sm font-medium text-foreground">
           {selectedCount} {t("common.selected")}
         </Text>
-        <Button size="sm" variant="ghost" onPress={allSelected ? onDeselectAll : onSelectAll}>
+        <Button
+          testID="e2e-action-tabs__targets-selection-select-all"
+          size="sm"
+          variant="ghost"
+          onPress={allSelected ? onDeselectAll : onSelectAll}
+        >
           <Button.Label className="text-xs text-primary">
             {allSelected ? t("common.deselectAll") : t("common.selectAll")}
           </Button.Label>
@@ -59,6 +69,7 @@ export const TargetBatchActionBar = React.memo(function TargetBatchActionBar({
       <View className="flex-row items-center gap-1">
         {onBatchStatus && (
           <Button
+            testID="e2e-action-tabs__targets-selection-status"
             size="sm"
             isIconOnly
             variant="ghost"
@@ -70,6 +81,7 @@ export const TargetBatchActionBar = React.memo(function TargetBatchActionBar({
         )}
         {onBatchGroup && (
           <Button
+            testID="e2e-action-tabs__targets-selection-group"
             size="sm"
             isIconOnly
             variant="ghost"
@@ -81,6 +93,7 @@ export const TargetBatchActionBar = React.memo(function TargetBatchActionBar({
         )}
         {onBatchTag && (
           <Button
+            testID="e2e-action-tabs__targets-selection-tag"
             size="sm"
             isIconOnly
             variant="ghost"
@@ -91,6 +104,7 @@ export const TargetBatchActionBar = React.memo(function TargetBatchActionBar({
           </Button>
         )}
         <Button
+          testID="e2e-action-tabs__targets-selection-favorite"
           size="sm"
           isIconOnly
           variant="ghost"
@@ -100,6 +114,7 @@ export const TargetBatchActionBar = React.memo(function TargetBatchActionBar({
           <Ionicons name="star-outline" size={18} color={mutedColor} />
         </Button>
         <Button
+          testID="e2e-action-tabs__targets-selection-delete"
           size="sm"
           isIconOnly
           variant="ghost"
@@ -124,10 +139,16 @@ export const TargetBatchActionBar = React.memo(function TargetBatchActionBar({
               {t("targets.batch.deleteConfirm", { count: selectedCount })}
             </Dialog.Description>
             <View className="mt-4 flex-row justify-end gap-2">
-              <Button variant="outline" size="sm" onPress={() => setShowDeleteDialog(false)}>
+              <Button
+                testID="e2e-action-tabs__targets-selection-delete-cancel"
+                variant="outline"
+                size="sm"
+                onPress={() => setShowDeleteDialog(false)}
+              >
                 <Button.Label>{t("common.cancel")}</Button.Label>
               </Button>
               <Button
+                testID="e2e-action-tabs__targets-selection-delete-confirm"
                 variant="danger"
                 size="sm"
                 onPress={() => {

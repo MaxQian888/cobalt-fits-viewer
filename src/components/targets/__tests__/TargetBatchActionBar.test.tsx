@@ -70,43 +70,39 @@ describe("TargetBatchActionBar", () => {
 
   it("calls onExitSelectionMode when close pressed", () => {
     render(<TargetBatchActionBar {...defaultProps} />);
-    // The first button is the close button
-    const buttons = screen.getAllByTestId("button");
-    fireEvent.press(buttons[0]);
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__targets-selection-exit"));
     expect(defaultProps.onExitSelectionMode).toHaveBeenCalledTimes(1);
   });
 
   it("renders batch status button when onBatchStatus provided", () => {
     const onBatchStatus = jest.fn();
     render(<TargetBatchActionBar {...defaultProps} onBatchStatus={onBatchStatus} />);
-    const buttons = screen.getAllByTestId("button");
-    // Find status button (swap-horizontal-outline icon) - it's rendered after close button
-    // Just verify more buttons are rendered compared to without the prop
-    const withoutCount = 4; // close, favorite, delete + select all/deselect
-    expect(buttons.length).toBeGreaterThan(withoutCount);
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__targets-selection-status"));
+    expect(onBatchStatus).toHaveBeenCalledTimes(1);
   });
 
   it("renders batch group button when onBatchGroup provided", () => {
     const onBatchGroup = jest.fn();
     render(<TargetBatchActionBar {...defaultProps} onBatchGroup={onBatchGroup} />);
-    const buttons = screen.getAllByTestId("button");
-    const withoutCount = 4;
-    expect(buttons.length).toBeGreaterThan(withoutCount);
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__targets-selection-group"));
+    expect(onBatchGroup).toHaveBeenCalledTimes(1);
   });
 
   it("renders batch tag button when onBatchTag provided", () => {
     const onBatchTag = jest.fn();
     render(<TargetBatchActionBar {...defaultProps} onBatchTag={onBatchTag} />);
-    const buttons = screen.getAllByTestId("button");
-    const withoutCount = 4;
-    expect(buttons.length).toBeGreaterThan(withoutCount);
+    fireEvent.press(screen.getByTestId("e2e-action-tabs__targets-selection-tag"));
+    expect(onBatchTag).toHaveBeenCalledTimes(1);
   });
 
   it("does not render optional buttons when props not provided", () => {
-    render(<TargetBatchActionBar {...defaultProps} />);
-    const buttonsWithout = screen.getAllByTestId("button");
+    const { unmount } = render(<TargetBatchActionBar {...defaultProps} />);
+    expect(screen.queryByTestId("e2e-action-tabs__targets-selection-status")).toBeNull();
+    expect(screen.queryByTestId("e2e-action-tabs__targets-selection-group")).toBeNull();
+    expect(screen.queryByTestId("e2e-action-tabs__targets-selection-tag")).toBeNull();
+    unmount();
 
-    const { unmount } = render(
+    render(
       <TargetBatchActionBar
         {...defaultProps}
         onBatchStatus={jest.fn()}
@@ -114,8 +110,8 @@ describe("TargetBatchActionBar", () => {
         onBatchTag={jest.fn()}
       />,
     );
-    const buttonsWith = screen.getAllByTestId("button");
-    expect(buttonsWith.length).toBeGreaterThan(buttonsWithout.length);
-    unmount();
+    expect(screen.getByTestId("e2e-action-tabs__targets-selection-status")).toBeTruthy();
+    expect(screen.getByTestId("e2e-action-tabs__targets-selection-group")).toBeTruthy();
+    expect(screen.getByTestId("e2e-action-tabs__targets-selection-tag")).toBeTruthy();
   });
 });

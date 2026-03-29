@@ -3,7 +3,7 @@
  * 封装日历服务的 UI 交互逻辑
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
@@ -27,6 +27,13 @@ import {
 } from "../../lib/calendar";
 import type { ObservationSession, ObservationPlan } from "../../lib/fits/types";
 import { LOG_TAGS, Logger } from "../../lib/logger";
+import {
+  cancelPlanReminderIfNeeded,
+  getPlanReminderTriggerTimeMs,
+  isPlanEligibleForLocalReminder,
+  schedulePlanReminderIfNeeded,
+  type PlanReminderIssue,
+} from "../../lib/notifications/planReminders";
 
 type CalendarRefreshOutcome = "updated" | "cleared" | "unchanged" | "skipped" | "error";
 
@@ -78,6 +85,10 @@ function parseReminderMinutesFromAlarms(
 
 export function useCalendar() {
   const [syncing, setSyncing] = useState(false);
+  const [lastPlanReminderIssue, setLastPlanReminderIssue] = useState<PlanReminderIssue | null>(
+    null,
+  );
+  const lastPlanReminderIssueRef = useRef<PlanReminderIssue | null>(null);
 
   const updateSession = useSessionStore((s) => s.updateSession);
   const addPlan = useSessionStore((s) => s.addPlan);
@@ -98,6 +109,24 @@ export function useCalendar() {
     },
     [hapticsEnabled],
   );
+
+  const updateLastPlanReminderIssue = useCallback((issue: PlanReminderIssue | undefined) => {
+    if (!issue) return;
+    lastPlanReminderIssueRef.current = issue;
+    setLastPlanReminderIssue(issue);
+  }, []);
+
+  const clearLastPlanReminderIssue = useCallback(() => {
+    lastPlanReminderIssueRef.current = null;
+    setLastPlanReminderIssue(null);
+  }, []);
+
+  const consumeLastPlanReminderIssue = useCallback(() => {
+    const issue = lastPlanReminderIssueRef.current;
+    lastPlanReminderIssueRef.current = null;
+    setLastPlanReminderIssue(null);
+    return issue;
+  }, []);
 
   const showCalendarSyncDisabledAlert = useCallback((withPrompt: boolean) => {
     if (!withPrompt) return;
@@ -222,7 +251,19 @@ export function useCalendar() {
       try {
         const event = await getCalendarEvent(plan.calendarEventId);
         if (!event) {
-          updatePlan(plan.id, { calendarEventId: undefined });
+          await cancelPlanReminderIfNeeded(plan);
+          const nextPlan: ObservationPlan = {
+            ...plan,
+            calendarEventId: undefined,
+            reminderNotificationId: undefined,
+          };
+          const reminderResult = await schedulePlanReminderIfNeeded(nextPlan, {
+            allowPermissionPrompt: false,
+          });
+          updatePlan(plan.id, {
+            calendarEventId: undefined,
+            reminderNotificationId: reminderResult.notificationId ?? undefined,
+          });
           return "cleared";
         }
 
@@ -460,21 +501,42 @@ export function useCalendar() {
 
   const createObservationPlan = useCallback(
     async (
-      plan: Omit<ObservationPlan, "id" | "calendarEventId" | "createdAt">,
+      plan: Omit<
+        ObservationPlan,
+        "id" | "calendarEventId" | "createdAt" | "reminderNotificationId"
+      >,
     ): Promise<boolean> => {
       const fullPlan: ObservationPlan = {
         ...plan,
         id: `plan_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
         createdAt: Date.now(),
+        reminderNotificationId: undefined,
       };
 
+      clearLastPlanReminderIssue();
       if (!calendarSyncEnabled) {
+        const reminderResult = await schedulePlanReminderIfNeeded(fullPlan, {
+          allowPermissionPrompt: true,
+        });
+        if (reminderResult.notificationId) {
+          fullPlan.reminderNotificationId = reminderResult.notificationId;
+        } else {
+          updateLastPlanReminderIssue(reminderResult.issue);
+        }
         addPlan(fullPlan);
         return true;
       }
 
       const permitted = await ensurePermission(true);
       if (!permitted) {
+        const reminderResult = await schedulePlanReminderIfNeeded(fullPlan, {
+          allowPermissionPrompt: true,
+        });
+        if (reminderResult.notificationId) {
+          fullPlan.reminderNotificationId = reminderResult.notificationId;
+        } else {
+          updateLastPlanReminderIssue(reminderResult.issue);
+        }
         addPlan(fullPlan);
         notifyHaptic(Haptics.NotificationFeedbackType.Warning);
         Logger.warn(LOG_TAGS.Calendar, "Calendar permission denied for plan, saved locally");
@@ -492,6 +554,14 @@ export function useCalendar() {
       } catch (e) {
         // 即使日历同步失败，也保存计划到本地
         Logger.warn(LOG_TAGS.Calendar, "Calendar sync failed for plan, saved locally", e);
+        const reminderResult = await schedulePlanReminderIfNeeded(fullPlan, {
+          allowPermissionPrompt: true,
+        });
+        if (reminderResult.notificationId) {
+          fullPlan.reminderNotificationId = reminderResult.notificationId;
+        } else {
+          updateLastPlanReminderIssue(reminderResult.issue);
+        }
         addPlan(fullPlan);
         notifyHaptic(Haptics.NotificationFeedbackType.Warning);
         return true;
@@ -499,7 +569,15 @@ export function useCalendar() {
         setSyncing(false);
       }
     },
-    [calendarSyncEnabled, ensurePermission, addPlan, notifyHaptic, targets],
+    [
+      calendarSyncEnabled,
+      ensurePermission,
+      addPlan,
+      notifyHaptic,
+      targets,
+      clearLastPlanReminderIssue,
+      updateLastPlanReminderIssue,
+    ],
   );
 
   const unsyncObservationPlan = useCallback(
@@ -520,7 +598,23 @@ export function useCalendar() {
         }
       }
 
-      updatePlan(plan.id, { calendarEventId: undefined });
+      await cancelPlanReminderIfNeeded(plan);
+      const nextPlan: ObservationPlan = {
+        ...plan,
+        calendarEventId: undefined,
+        reminderNotificationId: undefined,
+      };
+      clearLastPlanReminderIssue();
+      const reminderResult = await schedulePlanReminderIfNeeded(nextPlan, {
+        allowPermissionPrompt: true,
+      });
+      if (!reminderResult.notificationId) {
+        updateLastPlanReminderIssue(reminderResult.issue);
+      }
+      updatePlan(plan.id, {
+        calendarEventId: undefined,
+        reminderNotificationId: reminderResult.notificationId ?? undefined,
+      });
       notifyHaptic(
         deleted
           ? Haptics.NotificationFeedbackType.Success
@@ -528,7 +622,14 @@ export function useCalendar() {
       );
       return true;
     },
-    [calendarSyncEnabled, plans, updatePlan, notifyHaptic],
+    [
+      calendarSyncEnabled,
+      plans,
+      updatePlan,
+      notifyHaptic,
+      clearLastPlanReminderIssue,
+      updateLastPlanReminderIssue,
+    ],
   );
 
   const updateObservationPlan = useCallback(
@@ -536,8 +637,51 @@ export function useCalendar() {
       const existing = plans.find((p) => p.id === planId);
       if (!existing) return false;
 
+      clearLastPlanReminderIssue();
+      const now = Date.now();
+      const prevTriggerMs = getPlanReminderTriggerTimeMs(existing);
+
+      const buildReminderPatch = async (
+        nextPlan: ObservationPlan,
+      ): Promise<{ reminderNotificationId?: string }> => {
+        const nextEligible = isPlanEligibleForLocalReminder(nextPlan, now);
+        const nextTriggerMs = getPlanReminderTriggerTimeMs(nextPlan);
+        const triggerChanged = prevTriggerMs !== nextTriggerMs;
+
+        let nextNotificationId: string | undefined = existing.reminderNotificationId;
+
+        if (existing.reminderNotificationId && (!nextEligible || triggerChanged)) {
+          await cancelPlanReminderIfNeeded(existing);
+          nextNotificationId = undefined;
+        }
+
+        if (nextEligible && (!existing.reminderNotificationId || triggerChanged)) {
+          clearLastPlanReminderIssue();
+          const scheduled = await schedulePlanReminderIfNeeded(nextPlan, {
+            now,
+            allowPermissionPrompt: true,
+          });
+          if (scheduled.notificationId) {
+            nextNotificationId = scheduled.notificationId;
+          } else {
+            nextNotificationId = undefined;
+            updateLastPlanReminderIssue(scheduled.issue);
+          }
+        }
+
+        if (!nextEligible) {
+          nextNotificationId = undefined;
+        }
+
+        return nextNotificationId
+          ? { reminderNotificationId: nextNotificationId }
+          : { reminderNotificationId: undefined };
+      };
+
       if (!calendarSyncEnabled) {
-        updatePlan(planId, updates);
+        const nextPlan: ObservationPlan = { ...existing, ...updates };
+        const reminderPatch = await buildReminderPatch(nextPlan);
+        updatePlan(planId, { ...updates, ...reminderPatch });
         return true;
       }
 
@@ -548,7 +692,8 @@ export function useCalendar() {
         if (existing.calendarEventId) {
           try {
             await updatePlanEvent(existing.calendarEventId, mergedPlan, targets);
-            updatePlan(planId, updates);
+            const reminderPatch = await buildReminderPatch(mergedPlan);
+            updatePlan(planId, { ...updates, ...reminderPatch });
             notifyHaptic(Haptics.NotificationFeedbackType.Success);
             return true;
           } catch (e) {
@@ -559,7 +704,9 @@ export function useCalendar() {
             );
             // 事件可能已被用户手动删除，改为创建新事件并回写 eventId
             const eventId = await createPlanEvent(mergedPlan, targets);
-            updatePlan(planId, { ...updates, calendarEventId: eventId });
+            const nextPlan = { ...mergedPlan, calendarEventId: eventId };
+            const reminderPatch = await buildReminderPatch(nextPlan);
+            updatePlan(planId, { ...updates, calendarEventId: eventId, ...reminderPatch });
             notifyHaptic(Haptics.NotificationFeedbackType.Warning);
             return true;
           }
@@ -567,26 +714,43 @@ export function useCalendar() {
 
         const permitted = await ensurePermission();
         if (!permitted) {
-          updatePlan(planId, updates);
+          const reminderPatch = await buildReminderPatch(mergedPlan);
+          updatePlan(planId, { ...updates, ...reminderPatch });
           notifyHaptic(Haptics.NotificationFeedbackType.Warning);
           return true;
         }
 
         const eventId = await createPlanEvent(mergedPlan, targets);
-        updatePlan(planId, { ...updates, calendarEventId: eventId });
+        {
+          const nextPlan = { ...mergedPlan, calendarEventId: eventId };
+          const reminderPatch = await buildReminderPatch(nextPlan);
+          updatePlan(planId, { ...updates, calendarEventId: eventId, ...reminderPatch });
+        }
         notifyHaptic(Haptics.NotificationFeedbackType.Success);
         return true;
       } catch (e) {
         Logger.error(LOG_TAGS.Calendar, `Plan update failed: ${planId}`, e);
         // 日历失败时仍保留本地变更
-        updatePlan(planId, updates);
+        {
+          const reminderPatch = await buildReminderPatch(mergedPlan);
+          updatePlan(planId, { ...updates, ...reminderPatch });
+        }
         notifyHaptic(Haptics.NotificationFeedbackType.Warning);
         return true;
       } finally {
         setSyncing(false);
       }
     },
-    [calendarSyncEnabled, plans, updatePlan, ensurePermission, notifyHaptic, targets],
+    [
+      calendarSyncEnabled,
+      plans,
+      updatePlan,
+      ensurePermission,
+      notifyHaptic,
+      targets,
+      clearLastPlanReminderIssue,
+      updateLastPlanReminderIssue,
+    ],
   );
 
   const syncObservationPlan = useCallback(
@@ -602,7 +766,10 @@ export function useCalendar() {
       try {
         setSyncing(true);
         const eventId = await createPlanEvent(plan, targets);
-        updatePlan(planId, { calendarEventId: eventId });
+        if (plan.reminderNotificationId) {
+          await cancelPlanReminderIfNeeded(plan);
+        }
+        updatePlan(planId, { calendarEventId: eventId, reminderNotificationId: undefined });
         notifyHaptic(Haptics.NotificationFeedbackType.Success);
         return true;
       } catch (e) {
@@ -644,7 +811,10 @@ export function useCalendar() {
 
           try {
             const eventId = await createPlanEvent(plan, targets);
-            updatePlan(plan.id, { calendarEventId: eventId });
+            if (plan.reminderNotificationId) {
+              await cancelPlanReminderIfNeeded(plan);
+            }
+            updatePlan(plan.id, { calendarEventId: eventId, reminderNotificationId: undefined });
             summary.success++;
           } catch {
             summary.failed++;
@@ -693,7 +863,19 @@ export function useCalendar() {
             }
           }
 
-          updatePlan(plan.id, { calendarEventId: undefined });
+          await cancelPlanReminderIfNeeded(plan);
+          const nextPlan: ObservationPlan = {
+            ...plan,
+            calendarEventId: undefined,
+            reminderNotificationId: undefined,
+          };
+          const reminderResult = await schedulePlanReminderIfNeeded(nextPlan, {
+            allowPermissionPrompt: true,
+          });
+          updatePlan(plan.id, {
+            calendarEventId: undefined,
+            reminderNotificationId: reminderResult.notificationId ?? undefined,
+          });
           if (deleted || !calendarSyncEnabled) {
             summary.success++;
           } else {
@@ -867,7 +1049,19 @@ export function useCalendar() {
           if (!plan.calendarEventId) continue;
           const event = await getCalendarEvent(plan.calendarEventId);
           if (!event) {
-            updatePlan(plan.id, { calendarEventId: undefined });
+            await cancelPlanReminderIfNeeded(plan);
+            const nextPlan: ObservationPlan = {
+              ...plan,
+              calendarEventId: undefined,
+              reminderNotificationId: undefined,
+            };
+            const reminderResult = await schedulePlanReminderIfNeeded(nextPlan, {
+              allowPermissionPrompt: false,
+            });
+            updatePlan(plan.id, {
+              calendarEventId: undefined,
+              reminderNotificationId: reminderResult.notificationId ?? undefined,
+            });
             plansCleared++;
           }
         }
@@ -949,7 +1143,8 @@ export function useCalendar() {
             setSyncing(true);
             try {
               eventId = await createPlanEvent(plan, targets);
-              updatePlan(plan.id, { calendarEventId: eventId });
+              await cancelPlanReminderIfNeeded(plan);
+              updatePlan(plan.id, { calendarEventId: eventId, reminderNotificationId: undefined });
             } finally {
               setSyncing(false);
             }
@@ -1031,7 +1226,19 @@ export function useCalendar() {
       try {
         const result = await editEventInSystemCalendar(eventId);
         if (result.action === "deleted") {
-          updatePlan(plan.id, { calendarEventId: undefined });
+          await cancelPlanReminderIfNeeded(plan);
+          const nextPlan: ObservationPlan = {
+            ...plan,
+            calendarEventId: undefined,
+            reminderNotificationId: undefined,
+          };
+          const reminderResult = await schedulePlanReminderIfNeeded(nextPlan, {
+            allowPermissionPrompt: false,
+          });
+          updatePlan(plan.id, {
+            calendarEventId: undefined,
+            reminderNotificationId: reminderResult.notificationId ?? undefined,
+          });
         } else if (
           result.action === "saved" ||
           result.action === "done" ||
@@ -1096,7 +1303,8 @@ export function useCalendar() {
           startNewActivityTask: false,
         });
         if (result.id) {
-          updatePlan(plan.id, { calendarEventId: result.id });
+          await cancelPlanReminderIfNeeded(plan);
+          updatePlan(plan.id, { calendarEventId: result.id, reminderNotificationId: undefined });
         }
         return result.action !== "canceled";
       } catch {
@@ -1119,6 +1327,7 @@ export function useCalendar() {
           // 事件可能已被手动删除
         }
       }
+      await cancelPlanReminderIfNeeded(plan);
       removePlan(planId);
       notifyHaptic(Haptics.NotificationFeedbackType.Success);
     },
@@ -1168,6 +1377,9 @@ export function useCalendar() {
     editPlanInCalendar,
     createSessionViaSystemCalendar,
     createPlanViaSystemCalendar,
+    lastPlanReminderIssue,
+    consumeLastPlanReminderIssue,
+    clearLastPlanReminderIssue,
     plans,
     ensurePermission,
   };

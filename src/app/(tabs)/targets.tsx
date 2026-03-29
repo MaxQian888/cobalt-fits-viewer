@@ -26,7 +26,7 @@ import {
 } from "../../components/common/OperationSummaryDialog";
 import { TargetBatchActionBar } from "../../components/targets/TargetBatchActionBar";
 import { TagInput } from "../../components/targets/TagInput";
-import type { SearchConditions } from "../../lib/targets/targetSearch";
+import { sortTargets, type SearchConditions } from "../../lib/targets/targetSearch";
 import type { TargetType, TargetStatus } from "../../lib/fits/types";
 import {
   TARGETS_COMPACT_ACTIONS_MAX_WIDTH,
@@ -51,7 +51,6 @@ export default function TargetsScreen() {
   const { layoutMode, contentPaddingTop, horizontalPadding, sidePanelWidth } =
     useResponsiveLayout();
   const [showAddSheet, setShowAddSheet] = useState(false);
-  const [showStats, setShowStats] = useState(false);
   const [showAdvancedSearch, setShowAdvancedSearch] = useState(false);
   const [showDuplicateMerge, setShowDuplicateMerge] = useState(false);
   const [showGroupManager, setShowGroupManager] = useState(false);
@@ -150,38 +149,9 @@ export default function TargetsScreen() {
       return true;
     });
 
-    const sorted = [...filtered].sort((a, b) => {
-      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-
-      let cmp = 0;
-      switch (targetSortBy) {
-        case "name":
-          cmp = a.name.localeCompare(b.name);
-          break;
-        case "date":
-          cmp = a.createdAt - b.createdAt;
-          break;
-        case "frames":
-          cmp = a.imageIds.length - b.imageIds.length;
-          break;
-        case "exposure": {
-          const aExp = statsMap.get(a.id)?.exposureStats.totalExposure ?? 0;
-          const bExp = statsMap.get(b.id)?.exposureStats.totalExposure ?? 0;
-          cmp = aExp - bExp;
-          break;
-        }
-        case "favorite":
-          cmp = Number(a.isFavorite) - Number(b.isFavorite);
-          if (cmp === 0) {
-            cmp = a.createdAt - b.createdAt;
-          }
-          break;
-      }
-
-      return targetSortOrder === "asc" ? cmp : -cmp;
+    return sortTargets(filtered, targetSortBy, targetSortOrder, (targetId) => {
+      return statsMap.get(targetId)?.exposureStats.totalExposure ?? 0;
     });
-
-    return sorted;
   }, [
     searchResults,
     filterGroupId,
@@ -455,7 +425,7 @@ export default function TargetsScreen() {
     setShowDuplicateMerge(true);
   }, [detect, logAction]);
 
-  const handleShowStats = useCallback(() => setShowStats(true), []);
+  const handleShowStats = useCallback(() => router.push("/target/stats"), [router]);
   const handleShowAdvancedSearch = useCallback(() => setShowAdvancedSearch(true), []);
   const handleShowGroupManager = useCallback(() => setShowGroupManager(true), []);
   const handleShowAddSheet = useCallback(() => setShowAddSheet(true), []);
@@ -660,25 +630,6 @@ export default function TargetsScreen() {
         onNavigateToGroup={(groupId) => router.push(`/group/${groupId}`)}
       />
 
-      {!useLandscapeSplitLayout && (
-        <BottomSheet
-          isOpen={showStats}
-          onOpenChange={(open) => {
-            if (!open) setShowStats(false);
-          }}
-        >
-          <BottomSheet.Portal>
-            <BottomSheet.Overlay />
-            <BottomSheet.Content style={{ paddingBottom: insets.bottom + 8 }}>
-              <View className="mb-3 flex-row items-center justify-between px-4">
-                <BottomSheet.Title>{t("targets.statistics.title")}</BottomSheet.Title>
-                <BottomSheet.Close />
-              </View>
-              <StatisticsDashboard statistics={statistics} monthlyStats={monthlyStats} />
-            </BottomSheet.Content>
-          </BottomSheet.Portal>
-        </BottomSheet>
-      )}
       {/* Batch Status Dialog */}
       <Dialog
         isOpen={showBatchStatusDialog}
