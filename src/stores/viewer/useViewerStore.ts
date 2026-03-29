@@ -5,10 +5,13 @@
 import { create } from "zustand";
 import type {
   StretchType,
+  StretchParams,
   ColormapType,
   Annotation,
   ViewerCurvePreset,
 } from "../../lib/fits/types";
+import { DEFAULT_STRETCH_PARAMS } from "../../lib/fits/types";
+import type { ViewerRenderMode } from "../../lib/viewer/renderMode";
 import { useSettingsStore } from "../app/useSettingsStore";
 
 interface ViewerStoreState {
@@ -18,7 +21,9 @@ interface ViewerStoreState {
   error: string | null;
 
   // 显示参数
+  renderMode: ViewerRenderMode;
   stretch: StretchType;
+  stretchParams: StretchParams;
   colormap: ColormapType;
   blackPoint: number;
   whitePoint: number;
@@ -38,6 +43,7 @@ interface ViewerStoreState {
   showCrosshair: boolean;
   showPixelInfo: boolean;
   showMiniMap: boolean;
+  showHud: boolean;
 
   // 标注
   annotations: Annotation[];
@@ -61,7 +67,9 @@ interface ViewerStoreState {
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
 
+  setRenderMode: (mode: ViewerRenderMode) => void;
   setStretch: (stretch: StretchType) => void;
+  setStretchParams: (params: Partial<StretchParams>) => void;
   setColormap: (colormap: ColormapType) => void;
   setBlackPoint: (value: number) => void;
   setWhitePoint: (value: number) => void;
@@ -84,6 +92,7 @@ interface ViewerStoreState {
   toggleCrosshair: () => void;
   togglePixelInfo: () => void;
   toggleMiniMap: () => void;
+  toggleHud: () => void;
 
   addAnnotation: (annotation: Annotation) => void;
   removeAnnotation: (id: string) => void;
@@ -101,7 +110,9 @@ const DEFAULT_STATE = {
   currentFileId: null,
   isLoading: false,
   error: null,
+  renderMode: "scientific-luminance" as ViewerRenderMode,
   stretch: "asinh" as StretchType,
+  stretchParams: { ...DEFAULT_STRETCH_PARAMS } as StretchParams,
   colormap: "grayscale" as ColormapType,
   blackPoint: 0,
   whitePoint: 1,
@@ -117,6 +128,7 @@ const DEFAULT_STATE = {
   showCrosshair: false,
   showPixelInfo: true,
   showMiniMap: false,
+  showHud: true,
   midtone: 0.5,
   outputBlack: 0,
   outputWhite: 1,
@@ -135,7 +147,12 @@ export const useViewerStore = create<ViewerStoreState>((set) => ({
   setLoading: (loading) => set({ isLoading: loading }),
   setError: (error) => set({ error }),
 
+  setRenderMode: (mode) => set({ renderMode: mode }),
   setStretch: (stretch) => set({ stretch }),
+  setStretchParams: (params) =>
+    set((s) => ({
+      stretchParams: { ...(s.stretchParams ?? {}), ...params },
+    })),
   setColormap: (colormap) => set({ colormap }),
   setBlackPoint: (value) => set({ blackPoint: value }),
   setWhitePoint: (value) => set({ whitePoint: value }),
@@ -160,6 +177,7 @@ export const useViewerStore = create<ViewerStoreState>((set) => ({
       contrast: 1,
       mtfMidtone: 0.5,
       curvePreset: "linear",
+      stretchParams: { ...DEFAULT_STRETCH_PARAMS },
     }),
 
   setCurrentHDU: (index) => set({ currentHDU: index }),
@@ -170,6 +188,7 @@ export const useViewerStore = create<ViewerStoreState>((set) => ({
   toggleCrosshair: () => set((s) => ({ showCrosshair: !s.showCrosshair })),
   togglePixelInfo: () => set((s) => ({ showPixelInfo: !s.showPixelInfo })),
   toggleMiniMap: () => set((s) => ({ showMiniMap: !s.showMiniMap })),
+  toggleHud: () => set((s) => ({ showHud: !s.showHud })),
 
   addAnnotation: (annotation) => set((s) => ({ annotations: [...s.annotations, annotation] })),
 
@@ -193,7 +212,9 @@ export const useViewerStore = create<ViewerStoreState>((set) => ({
   initFromSettings: () => {
     const s = useSettingsStore.getState();
     set({
+      renderMode: "scientific-luminance",
       stretch: s.defaultStretch as StretchType,
+      stretchParams: { ...(s.defaultStretchParams ?? DEFAULT_STRETCH_PARAMS) },
       colormap: s.defaultColormap as ColormapType,
       blackPoint: s.defaultBlackPoint,
       whitePoint: s.defaultWhitePoint,
@@ -216,7 +237,9 @@ export const useViewerStore = create<ViewerStoreState>((set) => ({
     const s = useSettingsStore.getState();
     set({
       ...DEFAULT_STATE,
+      renderMode: "scientific-luminance",
       stretch: s.defaultStretch as StretchType,
+      stretchParams: { ...(s.defaultStretchParams ?? DEFAULT_STRETCH_PARAMS) },
       colormap: s.defaultColormap as ColormapType,
       blackPoint: s.defaultBlackPoint,
       whitePoint: s.defaultWhitePoint,

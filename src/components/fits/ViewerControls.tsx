@@ -5,8 +5,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { useI18n } from "../../i18n/useI18n";
 import { useHapticFeedback } from "../../hooks/common/useHapticFeedback";
 import { SimpleSlider } from "../common/SimpleSlider";
-import type { StretchType, ColormapType, ViewerCurvePreset } from "../../lib/fits/types";
+import type {
+  StretchParams,
+  StretchType,
+  ColormapType,
+  ViewerCurvePreset,
+} from "../../lib/fits/types";
+import { DEFAULT_STRETCH_PARAMS } from "../../lib/fits/types";
 import { VIEWER_CURVE_PRESETS } from "../../lib/viewer/presets";
+import { getColormapLabel, getStretchLabel } from "../../lib/viewer/labels";
+import type { ViewerRenderMode } from "../../lib/viewer/renderMode";
 
 const STRETCHES: StretchType[] = [
   "linear",
@@ -37,38 +45,12 @@ const COLORMAPS: ColormapType[] = [
   "blue",
 ];
 
-const STRETCH_I18N_KEYS: Record<StretchType, string> = {
-  linear: "viewer.stretchLinear",
-  sqrt: "viewer.stretchSqrt",
-  log: "viewer.stretchLog",
-  asinh: "viewer.stretchAsinh",
-  power: "viewer.stretchPower",
-  zscale: "viewer.stretchZscale",
-  minmax: "viewer.stretchMinmax",
-  percentile: "viewer.stretchPercentile",
-};
-
-const COLORMAP_I18N_KEYS: Record<ColormapType, string> = {
-  grayscale: "viewer.colormapGrayscale",
-  inverted: "viewer.colormapInverted",
-  heat: "viewer.colormapHeat",
-  cool: "viewer.colormapCool",
-  thermal: "viewer.colormapThermal",
-  rainbow: "viewer.colormapRainbow",
-  jet: "viewer.colormapJet",
-  viridis: "viewer.colormapViridis",
-  plasma: "viewer.colormapPlasma",
-  magma: "viewer.colormapMagma",
-  inferno: "viewer.colormapInferno",
-  cividis: "viewer.colormapCividis",
-  cubehelix: "viewer.colormapCubehelix",
-  red: "viewer.colormapRed",
-  green: "viewer.colormapGreen",
-  blue: "viewer.colormapBlue",
-};
-
 interface ViewerControlsProps {
+  renderMode?: ViewerRenderMode;
+  showRenderModeToggle?: boolean;
+  onRenderModeChange?: (mode: ViewerRenderMode) => void;
   stretch: StretchType;
+  stretchParams: StretchParams;
   colormap: ColormapType;
   brightness: number;
   contrast: number;
@@ -84,6 +66,7 @@ interface ViewerControlsProps {
   totalFrames: number;
   isDataCube: boolean;
   onStretchChange: (stretch: StretchType) => void;
+  onStretchParamsChange: (params: Partial<StretchParams>) => void;
   onColormapChange: (colormap: ColormapType) => void;
   onBrightnessChange: (value: number) => void;
   onContrastChange: (value: number) => void;
@@ -107,7 +90,11 @@ function isImageHDUType(type: string | null) {
 }
 
 export const ViewerControls = memo(function ViewerControls({
+  renderMode,
+  showRenderModeToggle,
+  onRenderModeChange,
   stretch,
+  stretchParams,
   colormap,
   brightness,
   contrast,
@@ -123,6 +110,7 @@ export const ViewerControls = memo(function ViewerControls({
   totalFrames,
   isDataCube,
   onStretchChange,
+  onStretchParamsChange,
   onColormapChange,
   onBrightnessChange,
   onContrastChange,
@@ -142,6 +130,12 @@ export const ViewerControls = memo(function ViewerControls({
 }: ViewerControlsProps) {
   const { t } = useI18n();
   const haptics = useHapticFeedback();
+  const isTrueColor = renderMode === "true-color";
+
+  const effectiveParams = {
+    ...DEFAULT_STRETCH_PARAMS,
+    ...(stretchParams ?? {}),
+  };
 
   return (
     <View className="border-t border-separator bg-background">
@@ -215,47 +209,158 @@ export const ViewerControls = memo(function ViewerControls({
           </ScrollView>
         )}
 
-        <Text className="text-[9px] font-semibold uppercase text-muted mb-1">
-          {t("viewer.stretch")}
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2">
-          <View className="flex-row gap-1">
-            {STRETCHES.map((s) => (
-              <Chip
-                key={s}
-                size="sm"
-                variant={stretch === s ? "primary" : "secondary"}
-                onPress={() => {
-                  haptics.selection();
-                  onStretchChange(s);
-                }}
-              >
-                <Chip.Label className="text-[9px]">{t(STRETCH_I18N_KEYS[s])}</Chip.Label>
-              </Chip>
-            ))}
-          </View>
-        </ScrollView>
+        {showRenderModeToggle && renderMode && onRenderModeChange && (
+          <>
+            <Text className="text-[9px] font-semibold uppercase text-muted mb-1">
+              {t("viewer.renderMode")}
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2">
+              <View className="flex-row gap-1">
+                <Chip
+                  size="sm"
+                  variant={renderMode === "true-color" ? "primary" : "secondary"}
+                  onPress={() => {
+                    haptics.selection();
+                    onRenderModeChange("true-color");
+                  }}
+                >
+                  <Chip.Label className="text-[9px]">{t("viewer.renderModeTrueColor")}</Chip.Label>
+                </Chip>
+                <Chip
+                  size="sm"
+                  variant={renderMode === "scientific-luminance" ? "primary" : "secondary"}
+                  onPress={() => {
+                    haptics.selection();
+                    onRenderModeChange("scientific-luminance");
+                  }}
+                >
+                  <Chip.Label className="text-[9px]">{t("viewer.renderModeScientific")}</Chip.Label>
+                </Chip>
+              </View>
+            </ScrollView>
+          </>
+        )}
 
-        <Text className="text-[9px] font-semibold uppercase text-muted mb-1">
-          {t("viewer.colormap")}
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2">
-          <View className="flex-row gap-1">
-            {COLORMAPS.map((c) => (
-              <Chip
-                key={c}
-                size="sm"
-                variant={colormap === c ? "primary" : "secondary"}
-                onPress={() => {
-                  haptics.selection();
-                  onColormapChange(c);
-                }}
-              >
-                <Chip.Label className="text-[9px]">{t(COLORMAP_I18N_KEYS[c])}</Chip.Label>
-              </Chip>
-            ))}
-          </View>
-        </ScrollView>
+        {!isTrueColor && (
+          <>
+            <Text className="text-[9px] font-semibold uppercase text-muted mb-1">
+              {t("viewer.stretch")}
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2">
+              <View className="flex-row gap-1">
+                {STRETCHES.map((s) => (
+                  <Chip
+                    key={s}
+                    size="sm"
+                    variant={stretch === s ? "primary" : "secondary"}
+                    onPress={() => {
+                      haptics.selection();
+                      onStretchChange(s);
+                    }}
+                  >
+                    <Chip.Label className="text-[9px]">{getStretchLabel(t, s)}</Chip.Label>
+                  </Chip>
+                ))}
+              </View>
+            </ScrollView>
+
+            {(stretch === "asinh" ||
+              stretch === "power" ||
+              stretch === "percentile" ||
+              stretch === "zscale") && (
+              <View className="mb-2">
+                {stretch === "asinh" && (
+                  <SimpleSlider
+                    label={t("viewer.asinhSoftening")}
+                    value={effectiveParams.asinhSoftening}
+                    min={1}
+                    max={100}
+                    step={1}
+                    onValueChange={(value) => onStretchParamsChange({ asinhSoftening: value })}
+                  />
+                )}
+
+                {stretch === "power" && (
+                  <SimpleSlider
+                    label={t("viewer.powerExponent")}
+                    value={effectiveParams.powerExponent}
+                    min={0.1}
+                    max={3}
+                    step={0.05}
+                    onValueChange={(value) => onStretchParamsChange({ powerExponent: value })}
+                  />
+                )}
+
+                {stretch === "zscale" && (
+                  <SimpleSlider
+                    label={t("viewer.zscaleContrast")}
+                    value={effectiveParams.zscaleContrast}
+                    min={0.05}
+                    max={1}
+                    step={0.01}
+                    onValueChange={(value) => onStretchParamsChange({ zscaleContrast: value })}
+                  />
+                )}
+
+                {stretch === "percentile" && (
+                  <>
+                    <SimpleSlider
+                      label={t("viewer.percentileLow")}
+                      value={effectiveParams.percentileLow}
+                      min={0}
+                      max={99}
+                      step={0.5}
+                      onValueChange={(value) => {
+                        const nextLow = Math.max(0, Math.min(99, value));
+                        const nextHigh = Math.max(nextLow + 0.5, effectiveParams.percentileHigh);
+                        onStretchParamsChange({
+                          percentileLow: nextLow,
+                          percentileHigh: Math.min(100, nextHigh),
+                        });
+                      }}
+                    />
+                    <SimpleSlider
+                      label={t("viewer.percentileHigh")}
+                      value={effectiveParams.percentileHigh}
+                      min={1}
+                      max={100}
+                      step={0.5}
+                      onValueChange={(value) => {
+                        const nextHigh = Math.max(1, Math.min(100, value));
+                        const nextLow = Math.min(effectiveParams.percentileLow, nextHigh - 0.5);
+                        onStretchParamsChange({
+                          percentileLow: Math.max(0, nextLow),
+                          percentileHigh: nextHigh,
+                        });
+                      }}
+                    />
+                  </>
+                )}
+              </View>
+            )}
+
+            <Text className="text-[9px] font-semibold uppercase text-muted mb-1">
+              {t("viewer.colormap")}
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2">
+              <View className="flex-row gap-1">
+                {COLORMAPS.map((c) => (
+                  <Chip
+                    key={c}
+                    size="sm"
+                    variant={colormap === c ? "primary" : "secondary"}
+                    onPress={() => {
+                      haptics.selection();
+                      onColormapChange(c);
+                    }}
+                  >
+                    <Chip.Label className="text-[9px]">{getColormapLabel(t, c)}</Chip.Label>
+                  </Chip>
+                ))}
+              </View>
+            </ScrollView>
+          </>
+        )}
 
         <View className="mb-2">
           <SimpleSlider

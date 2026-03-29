@@ -1,7 +1,15 @@
-import type { ColormapType, StretchType, ViewerCurvePreset, ViewerPreset } from "../fits/types";
+import type {
+  ColormapType,
+  StretchParams,
+  StretchType,
+  ViewerCurvePreset,
+  ViewerPreset,
+} from "../fits/types";
+import { DEFAULT_STRETCH_PARAMS } from "../fits/types";
 
 export interface ViewerAdjustments {
   stretch: StretchType;
+  stretchParams: StretchParams;
   colormap: ColormapType;
   blackPoint: number;
   whitePoint: number;
@@ -24,6 +32,7 @@ export interface ViewerOverlays {
 
 export const DEFAULT_VIEWER_ADJUSTMENTS: ViewerAdjustments = {
   stretch: "asinh",
+  stretchParams: { ...DEFAULT_STRETCH_PARAMS },
   colormap: "grayscale",
   blackPoint: 0,
   whitePoint: 1,
@@ -54,7 +63,14 @@ export function resolveAdjustmentsFromPreset(
   defaults: ViewerAdjustments,
 ): ViewerAdjustments {
   if (!preset) return defaults;
-  return { ...defaults, ...preset.adjustments };
+  return {
+    ...defaults,
+    ...preset.adjustments,
+    stretchParams: {
+      ...defaults.stretchParams,
+      ...(preset.adjustments.stretchParams ?? {}),
+    },
+  };
 }
 
 export function resolveOverlaysFromPreset(

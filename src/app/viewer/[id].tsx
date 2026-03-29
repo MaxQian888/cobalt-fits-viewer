@@ -30,11 +30,12 @@ import { Minimap } from "../../components/fits/Minimap";
 import { LoadingOverlay } from "../../components/common/LoadingOverlay";
 import { ViewerErrorBoundary } from "../../components/common/ViewerErrorBoundary";
 import { ExportDialog } from "../../components/common/ExportDialog";
-import type {
-  ExportFormat,
-  FitsMetadata,
-  HistogramDiagnostics,
-  ViewerPreset,
+import {
+  DEFAULT_STRETCH_PARAMS,
+  type ExportFormat,
+  type FitsMetadata,
+  type HistogramDiagnostics,
+  type ViewerPreset,
 } from "../../lib/fits/types";
 import {
   computeAutoStretch,
@@ -55,6 +56,7 @@ import { ViewerControlPanel } from "../../components/fits/ViewerControlPanel";
 import { ViewerBottomSheet } from "../../components/fits/ViewerBottomSheet";
 import { ViewerToolbar } from "../../components/fits/ViewerToolbar";
 import { StatsOverlay } from "../../components/fits/StatsOverlay";
+import { ViewerHUD } from "../../components/fits/ViewerHUD";
 import { ZoomControls } from "../../components/fits/ZoomControls";
 import { AstrometryBadge } from "../../components/fits/AstrometryBadge";
 import { MeasurementOverlay } from "../../components/fits/MeasurementOverlay";
@@ -73,6 +75,13 @@ import {
 } from "../../components/astrometry/AnnotationLayerControls";
 import type { AstrometryAnnotationType, AstrometryAnnotation } from "../../lib/astrometry/types";
 import { toViewerPreset } from "../../lib/viewer/model";
+import { getColormapLabel, getStretchLabel } from "../../lib/viewer/labels";
+import {
+  clampViewerRenderMode,
+  getDefaultViewerRenderMode,
+  getSupportedViewerRenderModes,
+} from "../../lib/viewer/renderMode";
+import { rgbChannelsToLuminance } from "../../lib/viewer/rendering";
 import { canUseScientificFitsExport } from "../../lib/converter/exportCore";
 import { normalizeProcessingPipelineSnapshot } from "../../lib/processing/recipe";
 import { isVideoFile } from "../../lib/media/routing";
@@ -109,7 +118,9 @@ export default function ViewerDetailScreen() {
 
   // Display parameters — grouped to reduce re-renders
   const {
+    renderMode,
     stretch,
+    stretchParams,
     colormap,
     blackPoint,
     whitePoint,
@@ -123,7 +134,9 @@ export default function ViewerDetailScreen() {
     curvePreset,
   } = useViewerStore(
     useShallow((s) => ({
+      renderMode: s.renderMode,
       stretch: s.stretch,
+      stretchParams: s.stretchParams,
       colormap: s.colormap,
       blackPoint: s.blackPoint,
       whitePoint: s.whitePoint,
@@ -139,7 +152,9 @@ export default function ViewerDetailScreen() {
   );
 
   // Display parameter setters (stable references)
+  const setRenderMode = useViewerStore((s) => s.setRenderMode);
   const setStretch = useViewerStore((s) => s.setStretch);
+  const setStretchParams = useViewerStore((s) => s.setStretchParams);
   const setColormap = useViewerStore((s) => s.setColormap);
   const setBlackPoint = useViewerStore((s) => s.setBlackPoint);
   const setWhitePoint = useViewerStore((s) => s.setWhitePoint);
@@ -156,18 +171,20 @@ export default function ViewerDetailScreen() {
   const setRegionSelection = useViewerStore((s) => s.setRegionSelection);
 
   // Overlay toggles — grouped
-  const { showGrid, showCrosshair, showPixelInfo, showMinimap } = useViewerStore(
+  const { showGrid, showCrosshair, showPixelInfo, showMinimap, showHud } = useViewerStore(
     useShallow((s) => ({
       showGrid: s.showGrid,
       showCrosshair: s.showCrosshair,
       showPixelInfo: s.showPixelInfo,
       showMinimap: s.showMiniMap,
+      showHud: s.showHud,
     })),
   );
   const toggleGrid = useViewerStore((s) => s.toggleGrid);
   const toggleCrosshair = useViewerStore((s) => s.toggleCrosshair);
   const togglePixelInfo = useViewerStore((s) => s.togglePixelInfo);
   const toggleMinimap = useViewerStore((s) => s.toggleMiniMap);
+  const toggleHud = useViewerStore((s) => s.toggleHud);
   const initFromSettings = useViewerStore((s) => s.initFromSettings);
 
   const defaultHistogramMode = useSettingsStore((s) => s.defaultHistogramMode);
@@ -242,8 +259,8 @@ export default function ViewerDetailScreen() {
     histogram,
     rgbHistogram,
     regionHistogram,
-    processImage,
-    processImagePreview,
+    processImageSource,
+    processImagePreviewSource,
     getStatsAndHistogram,
     getRegionHistogram,
     clearRegionHistogram,
@@ -255,6 +272,63 @@ export default function ViewerDetailScreen() {
   } = useImageProcessing();
 
   const { generateThumbnailAsync } = useThumbnail();
+  const renderModeTouchedRef = useRef(false);
+  const supportedRenderModes = useMemo(
+    () => getSupportedViewerRenderModes({ rgbChannels }),
+    [rgbChannels],
+  );
+  const showRenderModeToggle = supportedRenderModes.length > 1;
+  const handleRenderModeChange = useCallback(
+    (mode: "scientific-luminance" | "true-color") => {
+      renderModeTouchedRef.current = true;
+      setRenderMode(mode);
+    },
+    [setRenderMode],
+  );
+
+  useEffect(() => {
+    if (!file) return;
+    const sourceType = (metadata?.sourceType ?? file.sourceType) as "fits" | "raster" | undefined;
+    const next = renderModeTouchedRef.current
+      ? clampViewerRenderMode(renderMode, {
+          sourceType: sourceType ?? null,
+          rgbChannels,
+        })
+      : getDefaultViewerRenderMode({
+          sourceType: sourceType ?? null,
+          rgbChannels,
+        });
+    if (next !== renderMode) {
+      setRenderMode(next);
+    }
+  }, [file, metadata?.sourceType, rgbChannels, renderMode, setRenderMode]);
+
+  const luminanceCacheRef = useRef<{
+    channels: typeof rgbChannels;
+    width: number;
+    height: number;
+    pixels: Float32Array;
+  } | null>(null);
+  const analysisPixels = useMemo(() => {
+    if (!dimensions || metadata?.sourceType !== "fits" || !rgbChannels) return pixels;
+    const cached = luminanceCacheRef.current;
+    if (
+      cached &&
+      cached.channels === rgbChannels &&
+      cached.width === dimensions.width &&
+      cached.height === dimensions.height
+    ) {
+      return cached.pixels;
+    }
+    const luma = rgbChannelsToLuminance(rgbChannels, dimensions.width, dimensions.height);
+    luminanceCacheRef.current = {
+      channels: rgbChannels,
+      width: dimensions.width,
+      height: dimensions.height,
+      pixels: luma,
+    };
+    return luma;
+  }, [dimensions, metadata?.sourceType, pixels, rgbChannels]);
 
   // Progressive loading phase: 0=reading, 1=parsing, 2=rendering
   const loadingPhase = useMemo(() => {
@@ -265,17 +339,35 @@ export default function ViewerDetailScreen() {
   }, [isFitsLoading, metadata, pixels, rgbaData, isProcessing]);
 
   const histogramInputRange = useMemo(() => {
-    if (!pixels) return null;
+    if (!analysisPixels) return null;
 
     if (stretch === "zscale") {
-      const { z1, z2 } = computeZScale(pixels);
+      const contrastRaw = stretchParams?.zscaleContrast ?? DEFAULT_STRETCH_PARAMS.zscaleContrast;
+      const contrast = Number.isFinite(contrastRaw)
+        ? Math.max(0.01, Math.min(10, contrastRaw))
+        : DEFAULT_STRETCH_PARAMS.zscaleContrast;
+      const { z1, z2 } = computeZScale(analysisPixels, 1000, contrast);
       if (Number.isFinite(z1) && Number.isFinite(z2) && z1 !== z2) {
         return z1 < z2 ? { min: z1, max: z2 } : { min: z2, max: z1 };
       }
     }
 
     if (stretch === "percentile") {
-      const { z1, z2 } = computePercentile(pixels, 1, 99);
+      let lowRaw = stretchParams?.percentileLow ?? DEFAULT_STRETCH_PARAMS.percentileLow;
+      let highRaw = stretchParams?.percentileHigh ?? DEFAULT_STRETCH_PARAMS.percentileHigh;
+      if (!Number.isFinite(lowRaw)) lowRaw = DEFAULT_STRETCH_PARAMS.percentileLow;
+      if (!Number.isFinite(highRaw)) highRaw = DEFAULT_STRETCH_PARAMS.percentileHigh;
+      let low = Math.max(0, Math.min(100, lowRaw));
+      let high = Math.max(0, Math.min(100, highRaw));
+      if (low >= high) {
+        low = Math.min(low, 99);
+        high = Math.max(Math.min(100, high), low + 1);
+        if (high > 100) {
+          high = 100;
+          low = Math.min(99, high - 1);
+        }
+      }
+      const { z1, z2 } = computePercentile(analysisPixels, low, high);
       if (Number.isFinite(z1) && Number.isFinite(z2) && z1 !== z2) {
         return z1 < z2 ? { min: z1, max: z2 } : { min: z2, max: z1 };
       }
@@ -306,7 +398,7 @@ export default function ViewerDetailScreen() {
     }
 
     return null;
-  }, [pixels, stretch, stats, histogram?.edges]);
+  }, [analysisPixels, stretch, stretchParams, stats, histogram?.edges]);
 
   const histogramDiagnostics = useMemo<HistogramDiagnostics | null>(() => {
     if (!histogram || histogram.counts.length === 0 || histogram.edges.length < 2) {
@@ -462,7 +554,11 @@ export default function ViewerDetailScreen() {
     source: exportSource,
     onDone: closeExportDialog,
   });
-  const prevPixelsRef = useRef<Float32Array | null>(null);
+  const prevPixelsRef = useRef<{
+    pixels: typeof pixels;
+    rgbChannels: typeof rgbChannels;
+    renderMode: typeof renderMode;
+  } | null>(null);
   const regionHistogramDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [canvasTransform, setCanvasTransform] = useState<CanvasTransform>({
     scale: 1,
@@ -586,6 +682,7 @@ export default function ViewerDetailScreen() {
     (preset: ViewerPreset) => {
       const a = preset.adjustments;
       setStretch(a.stretch);
+      setStretchParams(a.stretchParams ?? {});
       setColormap(a.colormap);
       handleBlackPointChange(a.blackPoint);
       handleWhitePointChange(a.whitePoint);
@@ -605,6 +702,7 @@ export default function ViewerDetailScreen() {
     },
     [
       setStretch,
+      setStretchParams,
       setColormap,
       handleBlackPointChange,
       handleWhitePointChange,
@@ -632,6 +730,7 @@ export default function ViewerDetailScreen() {
     const preset = toViewerPreset(
       {
         stretch,
+        stretchParams,
         colormap,
         blackPoint,
         whitePoint,
@@ -651,6 +750,7 @@ export default function ViewerDetailScreen() {
   }, [
     file,
     stretch,
+    stretchParams,
     colormap,
     blackPoint,
     whitePoint,
@@ -769,8 +869,15 @@ export default function ViewerDetailScreen() {
   // --- Pixel tap handler ---
   const handlePixelTap = useCallback(
     (x: number, y: number) => {
-      if (!pixels || !dimensions) return;
-      const val = pixels[y * dimensions.width + x] ?? null;
+      if (!dimensions) return;
+      const idx = y * dimensions.width + x;
+      const val =
+        analysisPixels?.[idx] ??
+        (rgbChannels
+          ? rgbChannels.r[idx] * 0.2126 + rgbChannels.g[idx] * 0.7152 + rgbChannels.b[idx] * 0.0722
+          : null) ??
+        pixels?.[idx] ??
+        null;
       setCursorPosition(x, y, val);
 
       // Route to measurement tool when active
@@ -798,7 +905,9 @@ export default function ViewerDetailScreen() {
       }
     },
     [
+      analysisPixels,
       pixels,
+      rgbChannels,
       dimensions,
       setCursorPosition,
       measurement,
@@ -807,16 +916,6 @@ export default function ViewerDetailScreen() {
       visibleAnnotationTypes,
     ],
   );
-
-  // --- Auto stretch handler ---
-  const handleAutoStretch = useCallback(() => {
-    if (!pixels) return;
-    const { blackPoint: bp, whitePoint: wp } = computeAutoStretch(pixels);
-    handleBlackPointChange(bp);
-    handleWhitePointChange(wp);
-    setMidtone(0.5);
-    setStretch("asinh");
-  }, [pixels, handleBlackPointChange, handleWhitePointChange, setMidtone, setStretch]);
 
   // --- Midtone change handler (converts midtone position to gamma) ---
   const handleMidtoneChange = useCallback(
@@ -830,6 +929,37 @@ export default function ViewerDetailScreen() {
     },
     [setMidtone, setGamma],
   );
+
+  // --- Auto stretch handler ---
+  const handleAutoStretch = useCallback(() => {
+    if (!analysisPixels) return;
+    const { blackPoint, whitePoint, midtone } = computeAutoStretch(analysisPixels);
+
+    let bp = Number.isFinite(blackPoint) ? clamp01(blackPoint) : 0;
+    let wp = Number.isFinite(whitePoint) ? clamp01(whitePoint) : 1;
+    if (bp > wp) {
+      const tmp = bp;
+      bp = wp;
+      wp = tmp;
+    }
+    // Ensure a usable span to avoid a flat render and keep UI handles valid.
+    if (wp - bp < 0.01) {
+      const mid = (bp + wp) / 2;
+      bp = clamp01(mid - 0.005);
+      wp = clamp01(mid + 0.005);
+      if (wp - bp < 0.01) {
+        bp = 0;
+        wp = 1;
+      }
+    }
+
+    setBlackPoint(bp);
+    setWhitePoint(wp);
+
+    const safeMidtone = Number.isFinite(midtone) ? Math.max(0.001, Math.min(0.999, midtone)) : 0.5;
+    handleMidtoneChange(safeMidtone);
+    setStretch("asinh");
+  }, [analysisPixels, handleMidtoneChange, clamp01, setBlackPoint, setStretch, setWhitePoint]);
 
   const handleApplyQuickPreset = useCallback(
     (preset: "auto" | "linearReset" | "deepSky" | "moonPlanet") => {
@@ -855,7 +985,7 @@ export default function ViewerDetailScreen() {
       }
 
       if (preset === "deepSky") {
-        if (pixels) handleAutoStretch();
+        if (analysisPixels) handleAutoStretch();
         setStretch("asinh");
         setColormap("grayscale");
         handleOutputBlackChange(0.02);
@@ -880,7 +1010,7 @@ export default function ViewerDetailScreen() {
     },
     [
       haptics,
-      pixels,
+      analysisPixels,
       handleAutoStretch,
       setStretch,
       setColormap,
@@ -989,26 +1119,57 @@ export default function ViewerDetailScreen() {
 
   // Set total frames from dimensions
   useEffect(() => {
+    const isRgbCube =
+      metadata?.sourceType === "fits" &&
+      !!rgbChannels &&
+      !!dimensions?.isDataCube &&
+      dimensions.depth === 3;
+
+    if (renderMode === "true-color" && isRgbCube) {
+      setTotalFrames(1);
+      setCurrentFrame(0);
+      return;
+    }
+
     if (dimensions?.isDataCube && dimensions.depth > 1) {
       setTotalFrames(dimensions.depth);
     } else {
       setTotalFrames(1);
     }
-  }, [dimensions, setTotalFrames]);
+  }, [dimensions, metadata?.sourceType, rgbChannels, renderMode, setCurrentFrame, setTotalFrames]);
 
   // Process image: use progressive preview for initial/new pixel data, chunked for param changes
   useEffect(() => {
-    if (!pixels || !dimensions) return;
+    if (!dimensions) return;
+    if (!pixels && !rgbChannels) return;
 
-    const isNewPixelData = prevPixelsRef.current !== pixels;
-    prevPixelsRef.current = pixels;
+    const sourceType = (metadata?.sourceType ?? file?.sourceType) as "fits" | "raster" | undefined;
 
-    if (isNewPixelData) {
+    const prev = prevPixelsRef.current;
+    const isNewRenderData =
+      !prev ||
+      prev.pixels !== pixels ||
+      prev.rgbChannels !== rgbChannels ||
+      prev.renderMode !== renderMode;
+    prevPixelsRef.current = { pixels, rgbChannels, renderMode };
+
+    const pipelineOptions =
+      renderMode === "true-color"
+        ? undefined
+        : {
+            profile: viewerPipelineProfile,
+            recipe: activeViewerRecipe,
+          };
+
+    if (isNewRenderData) {
       if (useHighQualityPreview) {
-        processImage(
-          pixels,
-          dimensions.width,
-          dimensions.height,
+        processImageSource({
+          renderMode,
+          sourceType: sourceType ?? null,
+          pixels: pixels ?? null,
+          rgbChannels: rgbChannels ?? null,
+          width: dimensions.width,
+          height: dimensions.height,
           stretch,
           colormap,
           blackPoint,
@@ -1020,17 +1181,17 @@ export default function ViewerDetailScreen() {
           contrast,
           mtfMidtone,
           curvePreset,
-          {
-            profile: viewerPipelineProfile,
-            recipe: activeViewerRecipe,
-          },
-        );
+          stretchParams,
+          pipelineOptions,
+        });
       } else {
-        // New pixel data (initial load or frame change): show preview immediately
-        processImagePreview(
-          pixels,
-          dimensions.width,
-          dimensions.height,
+        processImagePreviewSource({
+          renderMode,
+          sourceType: sourceType ?? null,
+          pixels: pixels ?? null,
+          rgbChannels: rgbChannels ?? null,
+          width: dimensions.width,
+          height: dimensions.height,
           stretch,
           colormap,
           blackPoint,
@@ -1042,21 +1203,21 @@ export default function ViewerDetailScreen() {
           contrast,
           mtfMidtone,
           curvePreset,
-          {
-            profile: viewerPipelineProfile,
-            recipe: activeViewerRecipe,
-          },
-        );
+          stretchParams,
+          pipelineOptions,
+        });
       }
       return;
     }
 
-    // Parameter change (slider drag): debounce with chunked processing
     const timer = setTimeout(() => {
-      processImage(
-        pixels,
-        dimensions.width,
-        dimensions.height,
+      processImageSource({
+        renderMode,
+        sourceType: sourceType ?? null,
+        pixels: pixels ?? null,
+        rgbChannels: rgbChannels ?? null,
+        width: dimensions.width,
+        height: dimensions.height,
         stretch,
         colormap,
         blackPoint,
@@ -1068,20 +1229,21 @@ export default function ViewerDetailScreen() {
         contrast,
         mtfMidtone,
         curvePreset,
-        {
-          profile: viewerPipelineProfile,
-          recipe: activeViewerRecipe,
-        },
-      );
+        stretchParams,
+        pipelineOptions,
+      });
     }, settingsDebounce);
 
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     pixels,
+    rgbChannels,
     dimensions,
+    file?.sourceType,
+    metadata?.sourceType,
+    renderMode,
     stretch,
-    colormap,
+    renderMode === "true-color" ? "__ignored__" : colormap,
     blackPoint,
     whitePoint,
     gamma,
@@ -1091,17 +1253,21 @@ export default function ViewerDetailScreen() {
     contrast,
     mtfMidtone,
     curvePreset,
+    stretchParams,
     useHighQualityPreview,
-    viewerPipelineProfile,
-    activeViewerRecipe,
+    renderMode === "true-color" ? null : viewerPipelineProfile,
+    renderMode === "true-color" ? null : activeViewerRecipe,
+    processImageSource,
+    processImagePreviewSource,
+    settingsDebounce,
   ]);
 
   // Histogram and stats only on pixel/dimension change (deferred after interactions)
   useEffect(() => {
-    if (pixels) {
-      getStatsAndHistogram(pixels, 256, rgbChannels);
+    if (analysisPixels) {
+      getStatsAndHistogram(analysisPixels, 256, rgbChannels);
     }
-  }, [pixels, rgbChannels, getStatsAndHistogram]);
+  }, [analysisPixels, rgbChannels, getStatsAndHistogram]);
 
   // Auto-generate thumbnail on first view if missing
   useEffect(() => {
@@ -1120,8 +1286,8 @@ export default function ViewerDetailScreen() {
   }, [file, rgbaData, dimensions, generateThumbnailAsync, updateFile]);
 
   const pixelValue =
-    pixels && dimensions && cursorX >= 0 && cursorY >= 0
-      ? (pixels[cursorY * dimensions.width + cursorX] ?? null)
+    analysisPixels && dimensions && cursorX >= 0 && cursorY >= 0
+      ? (analysisPixels[cursorY * dimensions.width + cursorX] ?? null)
       : null;
 
   // Unified WCS calibration: Astrometry.net > imported WCS > FITS header WCS
@@ -1138,6 +1304,37 @@ export default function ViewerDetailScreen() {
       dec: formatDecFromDeg(radec.dec),
     };
   }, [calibration, dimensions, cursorX, cursorY]);
+
+  const hudVisible = showHud && (isFullscreen || !showControls);
+  const overlayTop = useMemo(
+    () => (isFullscreen ? Math.max(insets.top + 8, 12) : 8),
+    [insets.top, isFullscreen],
+  );
+  const overlayLeft = useMemo(
+    () => (isLandscape ? 8 : Math.max(insets.left + 8, 8)),
+    [insets.left, isLandscape],
+  );
+  const overlayRight = useMemo(
+    () => (isLandscape ? 8 : Math.max(insets.right + 8, 8)),
+    [insets.right, isLandscape],
+  );
+
+  const stretchLabel = useMemo(() => getStretchLabel(t, stretch), [t, stretch]);
+  const colormapLabel = useMemo(() => getColormapLabel(t, colormap), [t, colormap]);
+  const hduLabel = useMemo(() => `${t("viewer.hdu")} ${currentHDU + 1}`, [t, currentHDU]);
+  const frameLabel = useMemo(
+    () =>
+      typeof totalFrames === "number" && totalFrames > 1 && typeof currentFrame === "number"
+        ? `${t("viewer.frame")} ${currentFrame + 1}/${totalFrames}`
+        : null,
+    [t, currentFrame, totalFrames],
+  );
+  const wcsStatusLabel = useMemo(() => {
+    if (latestSolvedJob?.result?.calibration) return t("viewer.wcsAstrometry");
+    if (importedCalibration) return t("viewer.wcsImported");
+    if (file?.wcsCalibration) return t("viewer.wcsHeader");
+    return t("viewer.wcsNone");
+  }, [file?.wcsCalibration, importedCalibration, latestSolvedJob?.result?.calibration, t]);
 
   const handleToggleAnnotations = useCallback(() => setShowAnnotations((prev) => !prev), []);
 
@@ -1180,7 +1377,11 @@ export default function ViewerDetailScreen() {
       onResetLevels: resetLevels,
       onToggleRegionSelect: handleToggleRegionSelect,
       isRegionSelectActive,
+      renderMode,
+      showRenderModeToggle,
+      onRenderModeChange: handleRenderModeChange,
       stretch,
+      stretchParams,
       colormap,
       brightness,
       contrast,
@@ -1196,6 +1397,7 @@ export default function ViewerDetailScreen() {
       totalFrames,
       isDataCube: dimensions?.isDataCube ?? false,
       onStretchChange: setStretch,
+      onStretchParamsChange: setStretchParams,
       onColormapChange: setColormap,
       onBrightnessChange: setBrightness,
       onContrastChange: setContrast,
@@ -1253,7 +1455,11 @@ export default function ViewerDetailScreen() {
       resetLevels,
       handleToggleRegionSelect,
       isRegionSelectActive,
+      renderMode,
+      showRenderModeToggle,
+      handleRenderModeChange,
       stretch,
+      stretchParams,
       colormap,
       brightness,
       contrast,
@@ -1268,6 +1474,7 @@ export default function ViewerDetailScreen() {
       currentFrame,
       totalFrames,
       setStretch,
+      setStretchParams,
       setColormap,
       setBrightness,
       setContrast,
@@ -1363,6 +1570,27 @@ export default function ViewerDetailScreen() {
               onLongPress={toggleFullscreen}
               interactionEnabled={!isRegionSelectActive}
               wheelZoomEnabled
+            />
+
+            <ViewerHUD
+              visible={hudVisible}
+              top={overlayTop}
+              left={overlayLeft}
+              zoomPercent={Math.round(canvasTransform.scale * 100)}
+              stretchLabel={stretchLabel}
+              colormapLabel={colormapLabel}
+              hduLabel={hduLabel}
+              frameLabel={frameLabel}
+              wcsStatusLabel={wcsStatusLabel}
+              showGrid={showGrid}
+              showCrosshair={showCrosshair}
+              showPixelInfo={showPixelInfo}
+              showMinimap={showMinimap}
+              onToggleGrid={toggleGrid}
+              onToggleCrosshair={toggleCrosshair}
+              onTogglePixelInfo={togglePixelInfo}
+              onToggleMinimap={toggleMinimap}
+              onToggleHud={toggleHud}
             />
 
             {/* Pixel Inspector */}
@@ -1477,8 +1705,10 @@ export default function ViewerDetailScreen() {
             )}
 
             {/* Stats overlay */}
-            {stats && (
+            {stats && !hudVisible && (
               <StatsOverlay
+                top={overlayTop}
+                left={overlayLeft}
                 width={dimensions.width}
                 height={dimensions.height}
                 isDataCube={dimensions.isDataCube}
@@ -1518,7 +1748,7 @@ export default function ViewerDetailScreen() {
 
             {/* Compass Indicator */}
             {calibration && showAnnotations && (
-              <View className="absolute" style={{ top: 8, right: 8 }}>
+              <View className="absolute" style={{ top: overlayTop, right: overlayRight }}>
                 <CompassIndicator calibration={calibration} />
               </View>
             )}
@@ -1688,6 +1918,7 @@ export default function ViewerDetailScreen() {
           prevId={prevId}
           nextId={nextId}
           showControls={showControls}
+          showHud={showHud}
           hasAstrometryResult={!!latestSolvedJob}
           isAstrometryActive={!!activeAstrometryJob}
           onToggleFullscreen={toggleFullscreen}
@@ -1711,6 +1942,7 @@ export default function ViewerDetailScreen() {
                 : handleSolveThis
           }
           onToggleControls={() => setShowControls(!showControls)}
+          onToggleHud={toggleHud}
           onImportWCS={handleImportWCS}
         />
       )}

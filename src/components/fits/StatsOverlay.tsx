@@ -4,6 +4,8 @@ import { Card } from "heroui-native";
 import { formatStatValue } from "../../lib/utils/formatters";
 
 interface StatsOverlayProps {
+  top?: number;
+  left?: number;
   width: number;
   height: number;
   isDataCube?: boolean;
@@ -20,6 +22,8 @@ interface StatsOverlayProps {
 }
 
 export const StatsOverlay = memo(function StatsOverlay({
+  top,
+  left,
   width,
   height,
   isDataCube,
@@ -34,6 +38,9 @@ export const StatsOverlay = memo(function StatsOverlay({
   median,
   stddev,
 }: StatsOverlayProps) {
+  const topOffset = typeof top === "number" ? top : 8;
+  const leftOffset = typeof left === "number" ? left : 8;
+
   const headerParts = [
     `${width}×${height}`,
     isDataCube && depth != null ? `×${depth}f` : null,
@@ -45,7 +52,11 @@ export const StatsOverlay = memo(function StatsOverlay({
   ].filter((p): p is string => Boolean(p));
 
   return (
-    <Card variant="secondary" className="absolute top-2 left-2 bg-black/70">
+    <Card
+      variant="secondary"
+      className="absolute bg-black/70"
+      style={{ top: topOffset, left: leftOffset }}
+    >
       <Card.Body className="px-2 py-1">
         <Text className="text-[9px] text-neutral-300">{headerParts.join(" ")}</Text>
         <Text className="text-[9px] text-neutral-400">

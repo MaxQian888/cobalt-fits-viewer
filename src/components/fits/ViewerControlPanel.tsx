@@ -8,6 +8,7 @@ import { ViewerControls } from "./ViewerControls";
 import { AstrometryResultView } from "../astrometry/AstrometryResultView";
 import type {
   StretchType,
+  StretchParams,
   ColormapType,
   FitsMetadata,
   ViewerCurvePreset,
@@ -16,6 +17,7 @@ import type {
   HistogramDiagnostics,
   ChannelHistogramData,
 } from "../../lib/fits/types";
+import type { ViewerRenderMode } from "../../lib/viewer/renderMode";
 import type { AstrometryJob, AstrometryAnnotationType } from "../../lib/astrometry/types";
 import {
   AnnotationLayerControls,
@@ -69,7 +71,11 @@ interface ViewerControlPanelProps {
   isRegionSelectActive: boolean;
 
   // ViewerControls
+  renderMode?: ViewerRenderMode;
+  showRenderModeToggle?: boolean;
+  onRenderModeChange?: (mode: ViewerRenderMode) => void;
   stretch: StretchType;
+  stretchParams: StretchParams;
   colormap: ColormapType;
   brightness: number;
   contrast: number;
@@ -96,6 +102,7 @@ interface ViewerControlPanelProps {
   onToggleMinimap: () => void;
   onHDUChange: (hdu: number) => void;
   onFrameChange: (frame: number) => void;
+  onStretchParamsChange: (params: Partial<StretchParams>) => void;
   onResetView: () => void;
   onSavePreset: () => void;
   onResetToSaved: () => void;
@@ -149,7 +156,11 @@ export function ViewerControlPanel({
   onResetLevels,
   onToggleRegionSelect,
   isRegionSelectActive,
+  renderMode,
+  showRenderModeToggle,
+  onRenderModeChange,
   stretch,
+  stretchParams,
   colormap,
   brightness,
   contrast,
@@ -165,6 +176,7 @@ export function ViewerControlPanel({
   totalFrames,
   isDataCube,
   onStretchChange,
+  onStretchParamsChange,
   onColormapChange,
   onBrightnessChange,
   onContrastChange,
@@ -310,7 +322,11 @@ export function ViewerControlPanel({
           </Accordion.Trigger>
           <Accordion.Content>
             <ViewerControls
+              renderMode={renderMode}
+              showRenderModeToggle={showRenderModeToggle}
+              onRenderModeChange={onRenderModeChange}
               stretch={stretch}
+              stretchParams={stretchParams}
               colormap={colormap}
               brightness={brightness}
               contrast={contrast}
@@ -326,6 +342,7 @@ export function ViewerControlPanel({
               totalFrames={totalFrames}
               isDataCube={isDataCube}
               onStretchChange={onStretchChange}
+              onStretchParamsChange={onStretchParamsChange}
               onColormapChange={onColormapChange}
               onBrightnessChange={onBrightnessChange}
               onContrastChange={onContrastChange}

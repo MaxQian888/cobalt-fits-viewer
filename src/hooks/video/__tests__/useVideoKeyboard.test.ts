@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 
 const mockAddEventListener = jest.fn();
 const mockRemoveEventListener = jest.fn();
+const ORIGINAL_PLATFORM_OS = Platform.OS;
 
 beforeAll(() => {
   Object.defineProperty(globalThis, "document", {
@@ -14,6 +15,10 @@ beforeAll(() => {
     },
   });
   Object.defineProperty(Platform, "OS", { value: "web", writable: true });
+});
+
+afterAll(() => {
+  Object.defineProperty(Platform, "OS", { value: ORIGINAL_PLATFORM_OS, writable: true });
 });
 
 beforeEach(() => {

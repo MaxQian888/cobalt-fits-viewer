@@ -2,7 +2,8 @@
  * 像素拉伸算法与色调调整
  */
 
-import type { StretchType, ViewerCurvePreset } from "../fits/types";
+import type { StretchParams, StretchType, ViewerCurvePreset } from "../fits/types";
+import { DEFAULT_STRETCH_PARAMS } from "../fits/types";
 import { computeZScale, computePercentile } from "../utils/pixelMath";
 
 // ===== Helpers =====
@@ -25,19 +26,28 @@ export function getExtent(pixels: Float32Array): [number, number] {
 
 type StretchFn = (v: number) => number;
 
-export function getStretchFn(type: StretchType, asinhSoftening: number = 10): StretchFn {
+export function getStretchFn(type: StretchType, params?: StretchParams): StretchFn {
   switch (type) {
     case "sqrt":
       return (v) => Math.sqrt(v);
     case "log":
       return (v) => Math.log1p(v * 1000) / Math.log1p(1000);
     case "asinh": {
-      const s = Math.max(1, Math.min(100, asinhSoftening));
+      const s = Math.max(
+        1,
+        Math.min(100, params?.asinhSoftening ?? DEFAULT_STRETCH_PARAMS.asinhSoftening),
+      );
       const norm = Math.asinh(s);
       return (v) => Math.asinh(v * s) / norm;
     }
-    case "power":
-      return (v) => Math.pow(v, 0.5);
+    case "power": {
+      const exponentRaw = params?.powerExponent ?? DEFAULT_STRETCH_PARAMS.powerExponent;
+      const exponent = Number.isFinite(exponentRaw)
+        ? exponentRaw
+        : DEFAULT_STRETCH_PARAMS.powerExponent;
+      const safe = Math.max(0.01, Math.min(10, exponent));
+      return (v) => Math.pow(v, safe);
+    }
     default:
       return (v) => v;
   }
@@ -54,16 +64,36 @@ export function resolveBlackWhitePoints(
   rawMax: number,
   blackPoint: number,
   whitePoint: number,
+  params?: StretchParams,
 ): { bp: number; wp: number } {
   let baseMin = rawMin;
   let baseMax = rawMax;
 
   if (type === "zscale") {
-    const { z1, z2 } = computeZScale(pixels);
+    const contrastRaw = params?.zscaleContrast ?? DEFAULT_STRETCH_PARAMS.zscaleContrast;
+    const contrast = Number.isFinite(contrastRaw)
+      ? Math.max(0.01, Math.min(10, contrastRaw))
+      : DEFAULT_STRETCH_PARAMS.zscaleContrast;
+    const { z1, z2 } = computeZScale(pixels, 1000, contrast);
     baseMin = z1;
     baseMax = z2;
   } else if (type === "percentile") {
-    const { z1, z2 } = computePercentile(pixels, 1, 99);
+    let lowRaw = params?.percentileLow ?? DEFAULT_STRETCH_PARAMS.percentileLow;
+    let highRaw = params?.percentileHigh ?? DEFAULT_STRETCH_PARAMS.percentileHigh;
+    if (!Number.isFinite(lowRaw)) lowRaw = DEFAULT_STRETCH_PARAMS.percentileLow;
+    if (!Number.isFinite(highRaw)) highRaw = DEFAULT_STRETCH_PARAMS.percentileHigh;
+    let low = Math.max(0, Math.min(100, lowRaw));
+    let high = Math.max(0, Math.min(100, highRaw));
+    if (low >= high) {
+      // Enforce strict ordering while staying in bounds.
+      low = Math.min(low, 99);
+      high = Math.max(Math.min(100, high), low + 1);
+      if (high > 100) {
+        high = 100;
+        low = Math.min(99, high - 1);
+      }
+    }
+    const { z1, z2 } = computePercentile(pixels, low, high);
     baseMin = z1;
     baseMax = z2;
   }

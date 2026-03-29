@@ -51,6 +51,7 @@ describe("ViewerBottomSheet", () => {
     onToggleRegionSelect: jest.fn(),
     isRegionSelectActive: false,
     stretch: "linear" as const,
+    stretchParams: {},
     colormap: "grayscale" as const,
     brightness: 0,
     contrast: 1,
@@ -66,6 +67,7 @@ describe("ViewerBottomSheet", () => {
     totalFrames: 1,
     isDataCube: false,
     onStretchChange: jest.fn(),
+    onStretchParamsChange: jest.fn(),
     onColormapChange: jest.fn(),
     onBrightnessChange: jest.fn(),
     onContrastChange: jest.fn(),
@@ -93,8 +95,8 @@ describe("ViewerBottomSheet", () => {
 
   it("renders stretch and colormap labels in collapsed toolbar", () => {
     const { getByText } = render(<ViewerBottomSheet {...baseProps} />);
-    expect(getByText("linear")).toBeTruthy();
-    expect(getByText("grayscale")).toBeTruthy();
+    expect(getByText("viewer.stretchLinear")).toBeTruthy();
+    expect(getByText("viewer.colormapGrayscale")).toBeTruthy();
   });
 
   it("renders object chip when file has object", () => {
@@ -110,15 +112,15 @@ describe("ViewerBottomSheet", () => {
   it("renders with visible=false without crashing", () => {
     const { getByText } = render(<ViewerBottomSheet {...baseProps} visible={false} />);
     // BottomSheet mock still renders children
-    expect(getByText("linear")).toBeTruthy();
+    expect(getByText("viewer.stretchLinear")).toBeTruthy();
   });
 
   it("renders different stretch and colormap values", () => {
     const { getByText } = render(
       <ViewerBottomSheet {...baseProps} stretch="asinh" colormap="viridis" />,
     );
-    expect(getByText("asinh")).toBeTruthy();
-    expect(getByText("viridis")).toBeTruthy();
+    expect(getByText("viewer.stretchAsinh")).toBeTruthy();
+    expect(getByText("viewer.colormapViridis")).toBeTruthy();
   });
 
   it("does not let overlay intercept toolbar taps", () => {

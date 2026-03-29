@@ -4,6 +4,12 @@ import VideoDetailScreen from "../[id]";
 import { useFitsStore } from "../../../stores/files/useFitsStore";
 import { useSettingsStore } from "../../../stores/app/useSettingsStore";
 
+let lastVideoKeyboardHandlers: {
+  onFullscreen?: () => void;
+} | null = null;
+
+const mockEnterFullscreen = jest.fn().mockResolvedValue(undefined);
+
 const mockBack = jest.fn();
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -31,6 +37,7 @@ const mockVideoProcessing = {
   isEngineAvailable: true,
   engineCapabilities: null as { unavailableReason?: string } | null,
   enqueueProcessingTask: jest.fn(() => ({ taskId: "task-1" })),
+  enqueueCompatibilityTranscode: jest.fn().mockResolvedValue({ taskId: "task-compat" }),
   checkDiskSpaceForTask: jest.fn().mockResolvedValue(null),
   retryTask: jest.fn(),
   removeTask: jest.fn(),
@@ -134,10 +141,23 @@ jest.mock("../../../hooks/common/useScreenOrientation", () => ({
   }),
 }));
 
+jest.mock("../../../hooks/video/useVideoKeyboard", () => ({
+  useVideoKeyboard: (handlers: { onFullscreen?: () => void }) => {
+    lastVideoKeyboardHandlers = handlers;
+  },
+}));
+
 jest.mock("expo-video", () => {
+  const React = require("react");
   const { View } = require("react-native");
   return {
-    VideoView: (props: Record<string, unknown>) => <View testID="video-view" {...props} />,
+    VideoView: React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
+      React.useImperativeHandle(ref, () => ({
+        enterFullscreen: mockEnterFullscreen,
+        startPictureInPicture: jest.fn().mockResolvedValue(undefined),
+      }));
+      return <View testID="video-view" {...props} />;
+    }),
     isPictureInPictureSupported: () => true,
     useVideoPlayer: (_source: unknown, setup?: (instance: typeof mockPlayer) => void) => {
       setup?.(mockPlayer);
@@ -183,6 +203,10 @@ jest.mock("../../../i18n/useI18n", () => ({
           "MP4 + H.264/AAC + yuv420p + faststart with hardware codec fallbacks.",
         "settings.videoOpenOutput": "Open #{index}",
         "settings.videoPlaybackError": "Unable to play this media.",
+        "settings.videoCreateCompatibleCopy": "Create compatible copy",
+        "settings.videoOpenCompatibleCopy": "Open compatible copy",
+        "settings.videoCompatibilityDisabledHint":
+          "Enable video processing to create a compatible copy.",
         "settings.videoAudioTrackPlaceholder": "Audio track",
         "settings.videoSubtitleTrackPlaceholder": "Subtitle track",
         "settings.videoErrorCodeLabel": "Code: {code}",
@@ -226,6 +250,7 @@ jest.mock("../../../hooks/video/useVideoProcessing", () => ({
 describe("/video/[id]", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    lastVideoKeyboardHandlers = null;
     mockPlayer.muted = false;
     mockPlayer.loop = false;
     mockPlayer.volume = 1;
@@ -387,6 +412,32 @@ describe("/video/[id]", () => {
     render(<VideoDetailScreen />);
     await waitFor(() => {
       expect(mockReplace).toHaveBeenCalledWith("/viewer/video-1");
+    });
+  });
+
+  it("keyboard fullscreen triggers VideoView.enterFullscreen when available", () => {
+    render(<VideoDetailScreen />);
+    expect(lastVideoKeyboardHandlers?.onFullscreen).toBeTruthy();
+    mockEnterFullscreen.mockClear();
+    lastVideoKeyboardHandlers?.onFullscreen?.();
+    expect(mockEnterFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to toast when fullscreen enter fails", async () => {
+    const { toast } = require("heroui-native").useToast();
+    toast.show.mockClear();
+    mockEnterFullscreen.mockRejectedValueOnce(new Error("fullscreen_failed"));
+
+    render(<VideoDetailScreen />);
+    lastVideoKeyboardHandlers?.onFullscreen?.();
+
+    await waitFor(() => {
+      expect(toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "warning",
+          label: "Fullscreen is unavailable on this device.",
+        }),
+      );
     });
   });
 });

@@ -7,6 +7,7 @@ import type { ExportFormat, ConvertOptions, ConvertPreset, BatchTask } from "../
 import {
   DEFAULT_CONVERT_PRESETS,
   DEFAULT_FITS_TARGET_OPTIONS,
+  DEFAULT_STRETCH_PARAMS,
   DEFAULT_TIFF_TARGET_OPTIONS,
   DEFAULT_XISF_TARGET_OPTIONS,
   DEFAULT_SER_TARGET_OPTIONS,
@@ -47,6 +48,7 @@ const DEFAULT_OPTIONS: ConvertOptions = {
   xisf: DEFAULT_XISF_TARGET_OPTIONS,
   ser: DEFAULT_SER_TARGET_OPTIONS,
   stretch: "asinh",
+  stretchParams: { ...DEFAULT_STRETCH_PARAMS },
   colormap: "grayscale",
   blackPoint: 0,
   whitePoint: 1,
@@ -97,6 +99,10 @@ export const useConverterStore = create<ConverterStoreState>((set, get) => ({
           fits: { ...previous.fits, ...(preset.options.fits ?? {}) },
           xisf: { ...previous.xisf, ...(preset.options.xisf ?? {}) },
           ser: { ...previous.ser, ...(preset.options.ser ?? {}) },
+          stretchParams: {
+            ...(previous.stretchParams ?? DEFAULT_STRETCH_PARAMS),
+            ...(preset.options.stretchParams ?? {}),
+          },
           // Preserve the effective processing profile unless the preset explicitly overrides it.
           profile: preset.options.profile ?? previous.profile,
           // Preserve watermark text unless the preset explicitly overrides it.

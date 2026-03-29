@@ -14,7 +14,10 @@ import { useVideoProcessing } from "../../hooks/video/useVideoProcessing";
 import { VideoProcessingSheet } from "../../components/video/VideoProcessingSheet";
 import { TaskQueueSheet } from "../../components/video/TaskQueueSheet";
 import { VideoToolbar } from "../../components/video/VideoToolbar";
-import { VideoPlayerCard } from "../../components/video/VideoPlayerCard";
+import {
+  VideoPlayerCard,
+  type VideoPlayerCardHandle,
+} from "../../components/video/VideoPlayerCard";
 import { VideoControls } from "../../components/video/VideoControls";
 import { VideoInfoTab } from "../../components/video/VideoInfoTab";
 import { VideoTasksTab } from "../../components/video/VideoTasksTab";
@@ -94,6 +97,7 @@ export default function VideoDetailScreen() {
     isEngineAvailable,
     engineCapabilities,
     enqueueProcessingTask,
+    enqueueCompatibilityTranscode,
     checkDiskSpaceForTask,
     retryTask,
     removeTask,
@@ -203,6 +207,7 @@ export default function VideoDetailScreen() {
     playbackRate,
     isMuted,
     volume,
+    hasSupportedVideoTrack,
     availableAudioTracks,
     availableSubtitleTracks,
     activeAudioTrackId,
@@ -256,18 +261,26 @@ export default function VideoDetailScreen() {
   );
 
   const resumeAppliedRef = useRef(false);
+  const initialResumePosMsRef = useRef(0);
+  const userSeekedRef = useRef(false);
   useEffect(() => {
+    resumeAppliedRef.current = false;
+    userSeekedRef.current = false;
+    initialResumePosMsRef.current = file?.lastPlaybackPositionMs ?? 0;
+  }, [file?.id]);
+  useEffect(() => {
+    const resumeMs = initialResumePosMsRef.current;
     if (
       !resumeAppliedRef.current &&
       videoResumePlayback &&
-      file?.lastPlaybackPositionMs &&
-      file.lastPlaybackPositionMs > 0 &&
-      isPlayerReady
+      resumeMs > 0 &&
+      isPlayerReady &&
+      !userSeekedRef.current
     ) {
       resumeAppliedRef.current = true;
-      player.currentTime = file.lastPlaybackPositionMs / 1000;
+      player.currentTime = resumeMs / 1000;
     }
-  }, [file?.lastPlaybackPositionMs, isPlayerReady, player, videoResumePlayback]);
+  }, [isPlayerReady, player, videoResumePlayback]);
 
   useEffect(() => {
     if (!isPlayerReady || !file) return;
@@ -284,6 +297,26 @@ export default function VideoDetailScreen() {
     currentTimeSecRef.current = currentTimeSec;
   }, [currentTimeSec]);
 
+  const lastPersistedPosMsRef = useRef(0);
+  useEffect(() => {
+    lastPersistedPosMsRef.current = file?.lastPlaybackPositionMs ?? 0;
+  }, [file?.id, file?.lastPlaybackPositionMs]);
+
+  useEffect(() => {
+    if (!videoResumePlayback || !file?.id) return;
+    if (!isPlaying) return;
+    const fileId = file.id;
+    const interval = setInterval(() => {
+      const posMs = Math.round(currentTimeSecRef.current * 1000);
+      if (posMs <= 0) return;
+      // Avoid noisy writes; only persist when the position has advanced meaningfully.
+      if (Math.abs(posMs - lastPersistedPosMsRef.current) < 3000) return;
+      lastPersistedPosMsRef.current = posMs;
+      useFitsStore.getState().updateFile(fileId, { lastPlaybackPositionMs: posMs });
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [file?.id, isPlaying, videoResumePlayback]);
+
   useEffect(() => {
     if (!videoResumePlayback || !file?.id) return;
     return () => {
@@ -297,6 +330,37 @@ export default function VideoDetailScreen() {
   const fileTasks = useMemo(
     () => tasks.filter((task) => task.request.sourceId === file?.id),
     [file?.id, tasks],
+  );
+  const compatibilityTask = useMemo(
+    () =>
+      fileTasks.find(
+        (task) =>
+          task.request.operation === "transcode" && task.request.profile === "compatibility",
+      ) ?? null,
+    [fileTasks],
+  );
+  const compatibleOutputId =
+    compatibilityTask?.status === "completed"
+      ? (compatibilityTask.outputFileIds?.[0] ?? null)
+      : null;
+
+  const isUnplayable =
+    playerStatus === "error" || (isVideo && isPlayerReady && hasSupportedVideoTrack === false);
+
+  const handleSeekByUser = useCallback(
+    (seconds: number) => {
+      userSeekedRef.current = true;
+      handleSeekBy(seconds);
+    },
+    [handleSeekBy],
+  );
+
+  const handleSeekToUser = useCallback(
+    (seconds: number) => {
+      userSeekedRef.current = true;
+      handleSeekTo(seconds);
+    },
+    [handleSeekTo],
   );
 
   const handleSetAbLoopA = useCallback(() => {
@@ -320,6 +384,20 @@ export default function VideoDetailScreen() {
   const handleFullscreen = useCallback(() => {
     toast.show({ variant: "warning", label: t("settings.videoFullscreenError") });
   }, [t, toast]);
+
+  const playerCardRef = useRef<VideoPlayerCardHandle | null>(null);
+  const handleKeyboardFullscreen = useCallback(() => {
+    if (!isVideo) {
+      handleFullscreen();
+      return;
+    }
+    const card = playerCardRef.current;
+    if (!card) {
+      handleFullscreen();
+      return;
+    }
+    card.enterFullscreen().catch(() => handleFullscreen());
+  }, [handleFullscreen, isVideo]);
 
   const handlePip = useCallback(() => {
     toast.show({ variant: "warning", label: t("settings.videoPipError") });
@@ -376,6 +454,45 @@ export default function VideoDetailScreen() {
     [router],
   );
 
+  const compatibilityDisabledHint = !videoProcessingEnabled
+    ? t("settings.videoCompatibilityDisabledHint")
+    : !isEngineAvailable
+      ? t("settings.videoEngineUnavailable")
+      : undefined;
+  const handleCreateCompatibleCopy = useCallback(async () => {
+    if (!file) return;
+    if (compatibilityDisabledHint) return;
+    const result = await enqueueCompatibilityTranscode(file);
+    if (!result.taskId) {
+      if (result.errorCode === "insufficient_disk_space") {
+        toast.show({ variant: "danger", label: t("settings.videoInsufficientDiskSpace") });
+        return;
+      }
+      toast.show({
+        variant: "danger",
+        label: result.errorMessage ?? t("settings.videoEngineUnavailable"),
+      });
+      return;
+    }
+    setShowQueueSheet(true);
+  }, [compatibilityDisabledHint, enqueueCompatibilityTranscode, file, t, toast]);
+  const createCompatibleCopyAction = useMemo(() => {
+    if (!isVideo || !isUnplayable) return undefined;
+    return {
+      label: t("settings.videoCreateCompatibleCopy"),
+      onPress: handleCreateCompatibleCopy,
+      isDisabled: Boolean(compatibilityDisabledHint),
+      disabledHint: compatibilityDisabledHint,
+    };
+  }, [compatibilityDisabledHint, handleCreateCompatibleCopy, isUnplayable, isVideo, t]);
+  const openCompatibleCopyAction = useMemo(() => {
+    if (!isVideo || !isUnplayable || !compatibleOutputId) return undefined;
+    return {
+      label: t("settings.videoOpenCompatibleCopy"),
+      onPress: () => handleOpenOutput(compatibleOutputId),
+    };
+  }, [compatibleOutputId, handleOpenOutput, isUnplayable, isVideo, t]);
+
   const handleSetThumbnail = useCallback(async () => {
     if (!file || !isVideo) return;
     try {
@@ -397,13 +514,13 @@ export default function VideoDetailScreen() {
 
   useVideoKeyboard({
     onPlayPause: handlePlayPause,
-    onSeekBy: handleSeekBy,
-    onSeekTo: handleSeekTo,
+    onSeekBy: handleSeekByUser,
+    onSeekTo: handleSeekToUser,
     onToggleMute: handleToggleMute,
     onToggleLoop: handleToggleLoop,
     onCycleRate: handleCycleRate,
     onVolumeChange: handleVolumeChange,
-    onFullscreen: handleFullscreen,
+    onFullscreen: handleKeyboardFullscreen,
     volume,
     durationSec,
   });
@@ -464,6 +581,7 @@ export default function VideoDetailScreen() {
             contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
           >
             <VideoPlayerCard
+              ref={playerCardRef}
               player={player}
               isPlayerReady={isPlayerReady}
               isBuffering={isBuffering}
@@ -484,9 +602,12 @@ export default function VideoDetailScreen() {
               pipSupported={pipSupported}
               abLoopA={abLoopA}
               abLoopB={abLoopB}
+              isUnplayable={isUnplayable}
+              createCompatibleCopyAction={createCompatibleCopyAction}
+              openCompatibleCopyAction={openCompatibleCopyAction}
               onPlayPause={handlePlayPause}
-              onSeekBy={handleSeekBy}
-              onSeekTo={handleSeekTo}
+              onSeekBy={handleSeekByUser}
+              onSeekTo={handleSeekToUser}
               onCycleRate={handleCycleRate}
               onToggleMute={handleToggleMute}
               onVolumeChange={handleVolumeChange}
@@ -565,6 +686,7 @@ export default function VideoDetailScreen() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
         >
           <VideoPlayerCard
+            ref={playerCardRef}
             player={player}
             isPlayerReady={isPlayerReady}
             isBuffering={isBuffering}
@@ -585,9 +707,12 @@ export default function VideoDetailScreen() {
             pipSupported={pipSupported}
             abLoopA={abLoopA}
             abLoopB={abLoopB}
+            isUnplayable={isUnplayable}
+            createCompatibleCopyAction={createCompatibleCopyAction}
+            openCompatibleCopyAction={openCompatibleCopyAction}
             onPlayPause={handlePlayPause}
-            onSeekBy={handleSeekBy}
-            onSeekTo={handleSeekTo}
+            onSeekBy={handleSeekByUser}
+            onSeekTo={handleSeekToUser}
             onCycleRate={handleCycleRate}
             onToggleMute={handleToggleMute}
             onVolumeChange={handleVolumeChange}

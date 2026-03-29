@@ -325,6 +325,8 @@ describe("CompareScreen", () => {
       displayHeight: 2,
       processImage: jest.fn(),
       processImagePreview: jest.fn(),
+      processImageSource: jest.fn(),
+      processImagePreviewSource: jest.fn(),
       isProcessing: false,
       processingError: null,
     }));
@@ -521,10 +523,10 @@ describe("CompareScreen", () => {
   });
 
   it("passes profile pipeline options to processImage when recipe is absent", async () => {
-    const processImageA = jest.fn();
-    const processImagePreviewA = jest.fn();
-    const processImageB = jest.fn();
-    const processImagePreviewB = jest.fn();
+    const processImageSourceA = jest.fn();
+    const processImagePreviewSourceA = jest.fn();
+    const processImageSourceB = jest.fn();
+    const processImagePreviewSourceB = jest.fn();
     mockUseFitsFile
       .mockImplementationOnce(() => ({
         pixels: new Float32Array([0, 1, 2, 3]),
@@ -545,8 +547,10 @@ describe("CompareScreen", () => {
         rgbaData: new Uint8ClampedArray(16),
         displayWidth: 2,
         displayHeight: 2,
-        processImage: processImageA,
-        processImagePreview: processImagePreviewA,
+        processImage: jest.fn(),
+        processImagePreview: jest.fn(),
+        processImageSource: processImageSourceA,
+        processImagePreviewSource: processImagePreviewSourceA,
         isProcessing: false,
         processingError: null,
       }))
@@ -554,8 +558,10 @@ describe("CompareScreen", () => {
         rgbaData: new Uint8ClampedArray(16),
         displayWidth: 2,
         displayHeight: 2,
-        processImage: processImageB,
-        processImagePreview: processImagePreviewB,
+        processImage: jest.fn(),
+        processImagePreview: jest.fn(),
+        processImageSource: processImageSourceB,
+        processImagePreviewSource: processImagePreviewSourceB,
         isProcessing: false,
         processingError: null,
       }));
@@ -563,14 +569,16 @@ describe("CompareScreen", () => {
     render(<CompareScreen />);
 
     await waitFor(() => {
-      expect(processImageA).toHaveBeenCalled();
-      expect(processImageB).toHaveBeenCalled();
+      expect(processImageSourceA).toHaveBeenCalled();
+      expect(processImageSourceB).toHaveBeenCalled();
     });
 
-    const callA = processImageA.mock.calls[processImageA.mock.calls.length - 1];
-    const callB = processImageB.mock.calls[processImageB.mock.calls.length - 1];
-    expect(callA[callA.length - 1]).toEqual({ profile: "standard", recipe: null });
-    expect(callB[callB.length - 1]).toEqual({ profile: "standard", recipe: null });
+    const lastParamsA =
+      processImageSourceA.mock.calls[processImageSourceA.mock.calls.length - 1]?.[0] ?? null;
+    const lastParamsB =
+      processImageSourceB.mock.calls[processImageSourceB.mock.calls.length - 1]?.[0] ?? null;
+    expect(lastParamsA?.pipelineOptions).toEqual({ profile: "standard", recipe: null });
+    expect(lastParamsB?.pipelineOptions).toEqual({ profile: "standard", recipe: null });
   });
 
   it("passes normalized recipe and defers profile when editor recipe is enabled", async () => {
@@ -583,10 +591,10 @@ describe("CompareScreen", () => {
     };
     (mockFiles[0] as { editorRecipe?: unknown }).editorRecipe = recipe;
 
-    const processImageA = jest.fn();
-    const processImagePreviewA = jest.fn();
-    const processImageB = jest.fn();
-    const processImagePreviewB = jest.fn();
+    const processImageSourceA = jest.fn();
+    const processImagePreviewSourceA = jest.fn();
+    const processImageSourceB = jest.fn();
+    const processImagePreviewSourceB = jest.fn();
     mockUseFitsFile
       .mockImplementationOnce(() => ({
         pixels: new Float32Array([0, 1, 2, 3]),
@@ -607,8 +615,10 @@ describe("CompareScreen", () => {
         rgbaData: new Uint8ClampedArray(16),
         displayWidth: 2,
         displayHeight: 2,
-        processImage: processImageA,
-        processImagePreview: processImagePreviewA,
+        processImage: jest.fn(),
+        processImagePreview: jest.fn(),
+        processImageSource: processImageSourceA,
+        processImagePreviewSource: processImagePreviewSourceA,
         isProcessing: false,
         processingError: null,
       }))
@@ -616,8 +626,10 @@ describe("CompareScreen", () => {
         rgbaData: new Uint8ClampedArray(16),
         displayWidth: 2,
         displayHeight: 2,
-        processImage: processImageB,
-        processImagePreview: processImagePreviewB,
+        processImage: jest.fn(),
+        processImagePreview: jest.fn(),
+        processImageSource: processImageSourceB,
+        processImagePreviewSource: processImagePreviewSourceB,
         isProcessing: false,
         processingError: null,
       }));
@@ -625,15 +637,17 @@ describe("CompareScreen", () => {
     render(<CompareScreen />);
 
     await waitFor(() => {
-      expect(processImageA).toHaveBeenCalled();
-      expect(processImageB).toHaveBeenCalled();
+      expect(processImageSourceA).toHaveBeenCalled();
+      expect(processImageSourceB).toHaveBeenCalled();
     });
 
     const expectedRecipe = normalizeProcessingPipelineSnapshot(recipe as any, "legacy");
-    const callA = processImageA.mock.calls[processImageA.mock.calls.length - 1];
-    const callB = processImageB.mock.calls[processImageB.mock.calls.length - 1];
-    expect(callA[callA.length - 1]).toEqual({ profile: undefined, recipe: expectedRecipe });
-    expect(callB[callB.length - 1]).toEqual({ profile: "standard", recipe: null });
+    const lastParamsA =
+      processImageSourceA.mock.calls[processImageSourceA.mock.calls.length - 1]?.[0] ?? null;
+    const lastParamsB =
+      processImageSourceB.mock.calls[processImageSourceB.mock.calls.length - 1]?.[0] ?? null;
+    expect(lastParamsA?.pipelineOptions).toEqual({ profile: undefined, recipe: expectedRecipe });
+    expect(lastParamsB?.pipelineOptions).toEqual({ profile: "standard", recipe: null });
   });
 
   it("renders loading and error states from side hooks", () => {
@@ -659,6 +673,8 @@ describe("CompareScreen", () => {
         displayHeight: 0,
         processImage: jest.fn(),
         processImagePreview: jest.fn(),
+        processImageSource: jest.fn(),
+        processImagePreviewSource: jest.fn(),
         isProcessing: false,
         processingError: null,
       }))
@@ -668,6 +684,8 @@ describe("CompareScreen", () => {
         displayHeight: 0,
         processImage: jest.fn(),
         processImagePreview: jest.fn(),
+        processImageSource: jest.fn(),
+        processImagePreviewSource: jest.fn(),
         isProcessing: false,
         processingError: null,
       }));

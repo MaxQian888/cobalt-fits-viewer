@@ -14,6 +14,35 @@ export type StretchType =
   | "minmax"
   | "percentile";
 
+export interface StretchParams {
+  /**
+   * Asinh softening/strength parameter.
+   * Higher values generally produce a stronger stretch in midtones.
+   */
+  asinhSoftening?: number;
+  /**
+   * Power stretch exponent. Typical values are in (0, 1] for lifting shadows.
+   */
+  powerExponent?: number;
+  /**
+   * Percentile low/high bounds (0-100). The effective low MUST be < effective high.
+   */
+  percentileLow?: number;
+  percentileHigh?: number;
+  /**
+   * ZScale contrast (typically ~0.25). Lower values increase contrast.
+   */
+  zscaleContrast?: number;
+}
+
+export const DEFAULT_STRETCH_PARAMS: Required<StretchParams> = {
+  asinhSoftening: 10,
+  powerExponent: 0.5,
+  percentileLow: 1,
+  percentileHigh: 99,
+  zscaleContrast: 0.25,
+};
+
 export type ViewerCurvePreset = "linear" | "sCurve" | "brighten" | "darken" | "highContrast";
 
 // ===== 色彩映射 =====
@@ -445,6 +474,7 @@ export interface ViewerPreset {
   savedAt: number;
   adjustments: {
     stretch: StretchType;
+    stretchParams?: StretchParams;
     colormap: ColormapType;
     blackPoint: number;
     whitePoint: number;
@@ -706,6 +736,8 @@ export interface ObservationPlan {
   notes?: string;
   reminderMinutes: number;
   calendarEventId?: string;
+  /** Local notification id for unsynced plan reminders (expo-notifications). */
+  reminderNotificationId?: string;
   createdAt: number;
   status?: "planned" | "completed" | "cancelled";
 }
@@ -849,6 +881,7 @@ export interface ConvertOptions {
   xisf: XisfTargetOptions;
   ser: SerTargetOptions;
   stretch: StretchType;
+  stretchParams?: StretchParams;
   colormap: ColormapType;
   blackPoint: number;
   whitePoint: number;
@@ -891,6 +924,7 @@ export const DEFAULT_CONVERT_PRESETS: ConvertPreset[] = [
       xisf: DEFAULT_XISF_TARGET_OPTIONS,
       ser: DEFAULT_SER_TARGET_OPTIONS,
       stretch: "asinh",
+      stretchParams: { ...DEFAULT_STRETCH_PARAMS },
       colormap: "grayscale",
       blackPoint: 0,
       whitePoint: 1,
@@ -919,6 +953,7 @@ export const DEFAULT_CONVERT_PRESETS: ConvertPreset[] = [
       xisf: DEFAULT_XISF_TARGET_OPTIONS,
       ser: DEFAULT_SER_TARGET_OPTIONS,
       stretch: "asinh",
+      stretchParams: { ...DEFAULT_STRETCH_PARAMS },
       colormap: "grayscale",
       blackPoint: 0,
       whitePoint: 1,
@@ -947,6 +982,7 @@ export const DEFAULT_CONVERT_PRESETS: ConvertPreset[] = [
       xisf: DEFAULT_XISF_TARGET_OPTIONS,
       ser: DEFAULT_SER_TARGET_OPTIONS,
       stretch: "linear",
+      stretchParams: { ...DEFAULT_STRETCH_PARAMS },
       colormap: "grayscale",
       blackPoint: 0,
       whitePoint: 1,
@@ -975,6 +1011,7 @@ export const DEFAULT_CONVERT_PRESETS: ConvertPreset[] = [
       xisf: DEFAULT_XISF_TARGET_OPTIONS,
       ser: DEFAULT_SER_TARGET_OPTIONS,
       stretch: "asinh",
+      stretchParams: { ...DEFAULT_STRETCH_PARAMS },
       colormap: "grayscale",
       blackPoint: 0,
       whitePoint: 1,
@@ -1004,6 +1041,7 @@ export const DEFAULT_CONVERT_PRESETS: ConvertPreset[] = [
       xisf: DEFAULT_XISF_TARGET_OPTIONS,
       ser: DEFAULT_SER_TARGET_OPTIONS,
       stretch: "asinh",
+      stretchParams: { ...DEFAULT_STRETCH_PARAMS },
       colormap: "grayscale",
       blackPoint: 0,
       whitePoint: 1,
@@ -1033,6 +1071,7 @@ export const DEFAULT_CONVERT_PRESETS: ConvertPreset[] = [
       xisf: DEFAULT_XISF_TARGET_OPTIONS,
       ser: DEFAULT_SER_TARGET_OPTIONS,
       stretch: "asinh",
+      stretchParams: { ...DEFAULT_STRETCH_PARAMS },
       colormap: "grayscale",
       blackPoint: 0,
       whitePoint: 1,
@@ -1062,6 +1101,7 @@ export const DEFAULT_CONVERT_PRESETS: ConvertPreset[] = [
       xisf: DEFAULT_XISF_TARGET_OPTIONS,
       ser: DEFAULT_SER_TARGET_OPTIONS,
       stretch: "asinh",
+      stretchParams: { ...DEFAULT_STRETCH_PARAMS },
       colormap: "grayscale",
       blackPoint: 0,
       whitePoint: 1,

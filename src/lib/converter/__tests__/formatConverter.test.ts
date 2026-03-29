@@ -3,6 +3,7 @@
  */
 
 import { applyStretch, fitsToRGBA, fitsToRGBAChunked, estimateFileSize } from "../formatConverter";
+import { resolveBlackWhitePoints } from "../stretchAlgorithms";
 import * as pixelMath from "../../utils/pixelMath";
 import { MATPLOTLIB_LISTED_COLORMAPS } from "../mplListedColormaps";
 import {
@@ -132,6 +133,31 @@ describe("applyStretch", () => {
     expect(result[2]).toBeCloseTo(0.5, 5);
     expect(result[3]).toBeCloseTo(1, 5); // at wp
     expect(result[4]).toBeCloseTo(1, 5);
+  });
+
+  it("passes zscaleContrast through to computeZScale", () => {
+    const computeZScaleMock = pixelMath.computeZScale as jest.Mock;
+    computeZScaleMock.mockClear();
+    computeZScaleMock.mockReturnValue({ z1: 0, z2: 100 });
+
+    const pixels = new Float32Array([0, 10, 50, 90, 100]);
+    resolveBlackWhitePoints(pixels, "zscale", 0, 100, 0, 1, { zscaleContrast: 0.7 });
+
+    expect(computeZScaleMock).toHaveBeenCalledWith(pixels, 1000, 0.7);
+  });
+
+  it("passes percentileLow/high through to computePercentile", () => {
+    const computePercentileMock = pixelMath.computePercentile as jest.Mock;
+    computePercentileMock.mockClear();
+    computePercentileMock.mockReturnValue({ z1: 0, z2: 100 });
+
+    const pixels = new Float32Array([0, 10, 50, 90, 100]);
+    resolveBlackWhitePoints(pixels, "percentile", 0, 100, 0, 1, {
+      percentileLow: 5,
+      percentileHigh: 95,
+    });
+
+    expect(computePercentileMock).toHaveBeenCalledWith(pixels, 5, 95);
   });
 });
 

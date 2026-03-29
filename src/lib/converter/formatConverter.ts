@@ -23,7 +23,7 @@ export { applyColormap } from "./colormaps";
  */
 type RenderConvertOptions = Pick<
   ConvertOptions,
-  "stretch" | "colormap" | "blackPoint" | "whitePoint" | "gamma"
+  "stretch" | "stretchParams" | "colormap" | "blackPoint" | "whitePoint" | "gamma"
 > & {
   outputBlack?: number;
   outputWhite?: number;
@@ -69,6 +69,7 @@ export function fitsToRGBA(
     rawMax,
     options.blackPoint ?? 0,
     options.whitePoint ?? 1,
+    options.stretchParams,
   );
   const span = wp - bp;
   if (!Number.isFinite(span) || Math.abs(span) < 1e-12) {
@@ -96,7 +97,7 @@ export function fitsToRGBA(
 
   const limit = Math.min(n, width * height);
   const rgba = new Uint8ClampedArray(limit * 4);
-  const stretchFn = getStretchFn(stretchType);
+  const stretchFn = getStretchFn(stretchType, options.stretchParams);
 
   for (let i = 0; i < limit; i++) {
     let v = (pixels[i] - bp) / span;
@@ -246,6 +247,7 @@ export async function fitsToRGBAChunked(
     rawMax,
     options.blackPoint ?? 0,
     options.whitePoint ?? 1,
+    options.stretchParams,
   );
   const span = wp - bp;
   if (!Number.isFinite(span) || Math.abs(span) < 1e-12) {
@@ -278,7 +280,7 @@ export async function fitsToRGBAChunked(
   const rgba = new Uint8ClampedArray(limit * 4);
   const lut = getColormapLUT(options.colormap, options.profile ?? "standard");
   const lutMax = LUT_SIZE - 1;
-  const stretchFn = getStretchFn(stretchType);
+  const stretchFn = getStretchFn(stretchType, options.stretchParams);
 
   for (let start = 0; start < limit; start += CHUNK_SIZE) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");

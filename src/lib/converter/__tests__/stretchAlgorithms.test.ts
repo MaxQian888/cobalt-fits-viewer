@@ -31,8 +31,8 @@ describe("getStretchFn", () => {
     });
 
     it("low softening produces less stretch", () => {
-      const fnLow = getStretchFn("asinh", 2);
-      const fnHigh = getStretchFn("asinh", 50);
+      const fnLow = getStretchFn("asinh", { asinhSoftening: 2 });
+      const fnHigh = getStretchFn("asinh", { asinhSoftening: 50 });
       // Higher softening → more aggressive stretch at midtones
       const lowVal = fnLow(0.3);
       const highVal = fnHigh(0.3);
@@ -40,17 +40,40 @@ describe("getStretchFn", () => {
     });
 
     it("clamps softening to valid range [1, 100]", () => {
-      const fnMin = getStretchFn("asinh", 0);
-      const fnMax = getStretchFn("asinh", 200);
+      const fnMin = getStretchFn("asinh", { asinhSoftening: 0 });
+      const fnMax = getStretchFn("asinh", { asinhSoftening: 200 });
       // Should not throw
       expect(fnMin(0.5)).toBeGreaterThan(0);
       expect(fnMax(0.5)).toBeGreaterThan(0);
     });
 
     it("maps 0 to 0 and 1 to 1", () => {
-      const fn = getStretchFn("asinh", 20);
+      const fn = getStretchFn("asinh", { asinhSoftening: 20 });
       expect(fn(0)).toBeCloseTo(0, 6);
       expect(fn(1)).toBeCloseTo(1, 6);
+    });
+  });
+
+  describe("power stretch with configurable exponent", () => {
+    it("uses default exponent when unset", () => {
+      const fn = getStretchFn("power");
+      expect(fn(0)).toBeCloseTo(0, 6);
+      expect(fn(1)).toBeCloseTo(1, 6);
+    });
+
+    it("lower exponent lifts shadows more than higher exponent", () => {
+      const fnLow = getStretchFn("power", { powerExponent: 0.5 });
+      const fnHigh = getStretchFn("power", { powerExponent: 2.0 });
+      const v = 0.2;
+      expect(fnLow(v)).toBeGreaterThan(fnHigh(v));
+    });
+
+    it("clamps exponent to a safe range", () => {
+      const fnMin = getStretchFn("power", { powerExponent: 0 });
+      const fnMax = getStretchFn("power", { powerExponent: 999 });
+      // Should not throw and should return finite values
+      expect(Number.isFinite(fnMin(0.5))).toBe(true);
+      expect(Number.isFinite(fnMax(0.5))).toBe(true);
     });
   });
 });

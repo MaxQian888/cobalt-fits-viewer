@@ -22,12 +22,25 @@ import type {
   ColormapType,
   ProcessingAlgorithmProfile,
   ProcessingPipelineSnapshot,
+  StretchParams,
   StretchType,
   ViewerCurvePreset,
   ChannelHistogramData,
 } from "../../lib/fits/types";
 import { executeProcessingPipeline } from "../../lib/processing/executor";
 import { normalizeProcessingPipelineSnapshot } from "../../lib/processing/recipe";
+import type {
+  ViewerRenderMode,
+  ViewerRenderSourceType,
+  ViewerRgbChannels,
+} from "../../lib/viewer/renderMode";
+import {
+  renderTrueColorFromRgbChannels,
+  renderTrueColorFromRgbChannelsChunked,
+  renderTrueColorPreviewFromRgbChannels,
+  rgbChannelsToLuminance,
+  shouldUseChunkedRgbRender,
+} from "../../lib/viewer/rendering";
 
 const PREVIEW_MAX_DIM = 512;
 const LARGE_IMAGE_THRESHOLD = 2_000_000;
@@ -63,6 +76,7 @@ interface UseImageProcessingReturn {
     contrast?: number,
     mtfMidtone?: number,
     curvePreset?: ViewerCurvePreset,
+    stretchParams?: StretchParams,
     pipelineOptions?: PipelineProcessingOptions,
   ) => void;
   processImagePreview: (
@@ -80,8 +94,51 @@ interface UseImageProcessingReturn {
     contrast?: number,
     mtfMidtone?: number,
     curvePreset?: ViewerCurvePreset,
+    stretchParams?: StretchParams,
     pipelineOptions?: PipelineProcessingOptions,
   ) => void;
+  processImageSource: (params: {
+    renderMode: ViewerRenderMode;
+    sourceType?: ViewerRenderSourceType | null;
+    pixels: Float32Array | null;
+    rgbChannels?: ViewerRgbChannels | null;
+    width: number;
+    height: number;
+    stretch: StretchType;
+    colormap: ColormapType;
+    blackPoint?: number;
+    whitePoint?: number;
+    gamma?: number;
+    outputBlack?: number;
+    outputWhite?: number;
+    brightness?: number;
+    contrast?: number;
+    mtfMidtone?: number;
+    curvePreset?: ViewerCurvePreset;
+    stretchParams?: StretchParams;
+    pipelineOptions?: PipelineProcessingOptions;
+  }) => void;
+  processImagePreviewSource: (params: {
+    renderMode: ViewerRenderMode;
+    sourceType?: ViewerRenderSourceType | null;
+    pixels: Float32Array | null;
+    rgbChannels?: ViewerRgbChannels | null;
+    width: number;
+    height: number;
+    stretch: StretchType;
+    colormap: ColormapType;
+    blackPoint?: number;
+    whitePoint?: number;
+    gamma?: number;
+    outputBlack?: number;
+    outputWhite?: number;
+    brightness?: number;
+    contrast?: number;
+    mtfMidtone?: number;
+    curvePreset?: ViewerCurvePreset;
+    stretchParams?: StretchParams;
+    pipelineOptions?: PipelineProcessingOptions;
+  }) => void;
   getHistogram: (pixels: Float32Array, bins?: number) => void;
   getStats: (pixels: Float32Array) => void;
   getStatsAndHistogram: (
@@ -121,6 +178,42 @@ export function useImageProcessing(): UseImageProcessingReturn {
   );
   const abortRef = useRef<AbortController | null>(null);
   const extentCacheRef = useRef<{ pixels: Float32Array; extent: [number, number] } | null>(null);
+  const luminanceCacheRef = useRef<{
+    channels: ViewerRgbChannels;
+    width: number;
+    height: number;
+    pixels: Float32Array;
+  } | null>(null);
+
+  const resolveLuminancePixels = useCallback(
+    (input: {
+      sourceType?: ViewerRenderSourceType | null;
+      pixels: Float32Array | null;
+      rgbChannels?: ViewerRgbChannels | null;
+      width: number;
+      height: number;
+    }): Float32Array | null => {
+      if (input.sourceType !== "fits" || !input.rgbChannels) return input.pixels;
+      const cached = luminanceCacheRef.current;
+      if (
+        cached &&
+        cached.channels === input.rgbChannels &&
+        cached.width === input.width &&
+        cached.height === input.height
+      ) {
+        return cached.pixels;
+      }
+      const pixels = rgbChannelsToLuminance(input.rgbChannels, input.width, input.height);
+      luminanceCacheRef.current = {
+        channels: input.rgbChannels,
+        width: input.width,
+        height: input.height,
+        pixels,
+      };
+      return pixels;
+    },
+    [],
+  );
 
   const processImage = useCallback(
     (
@@ -138,6 +231,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
       contrast: number = 1,
       mtfMidtone: number = 0.5,
       curvePreset: ViewerCurvePreset = "linear",
+      stretchParams: StretchParams | undefined,
       pipelineOptions?: PipelineProcessingOptions,
     ) => {
       if (abortRef.current) {
@@ -162,6 +256,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
 
       const opts = {
         stretch,
+        stretchParams,
         colormap,
         blackPoint,
         whitePoint,
@@ -257,6 +352,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
       contrast: number = 1,
       mtfMidtone: number = 0.5,
       curvePreset: ViewerCurvePreset = "linear",
+      stretchParams: StretchParams | undefined,
       pipelineOptions?: PipelineProcessingOptions,
     ) => {
       if (abortRef.current) {
@@ -281,6 +377,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
 
       const opts = {
         stretch,
+        stretchParams,
         colormap,
         blackPoint,
         whitePoint,
@@ -389,6 +486,325 @@ export function useImageProcessing(): UseImageProcessingReturn {
     [],
   );
 
+  const processImageSource = useCallback(
+    (params: {
+      renderMode: ViewerRenderMode;
+      sourceType?: ViewerRenderSourceType | null;
+      pixels: Float32Array | null;
+      rgbChannels?: ViewerRgbChannels | null;
+      width: number;
+      height: number;
+      stretch: StretchType;
+      colormap: ColormapType;
+      blackPoint?: number;
+      whitePoint?: number;
+      gamma?: number;
+      outputBlack?: number;
+      outputWhite?: number;
+      brightness?: number;
+      contrast?: number;
+      mtfMidtone?: number;
+      curvePreset?: ViewerCurvePreset;
+      stretchParams?: StretchParams;
+      pipelineOptions?: PipelineProcessingOptions;
+    }) => {
+      if (params.renderMode !== "true-color") {
+        const pixels = resolveLuminancePixels({
+          sourceType: params.sourceType,
+          pixels: params.pixels,
+          rgbChannels: params.rgbChannels,
+          width: params.width,
+          height: params.height,
+        });
+        if (!pixels) return;
+        processImage(
+          pixels,
+          params.width,
+          params.height,
+          params.stretch,
+          params.colormap,
+          params.blackPoint,
+          params.whitePoint,
+          params.gamma,
+          params.outputBlack,
+          params.outputWhite,
+          params.brightness,
+          params.contrast,
+          params.mtfMidtone,
+          params.curvePreset,
+          params.stretchParams,
+          params.pipelineOptions,
+        );
+        return;
+      }
+
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
+
+      const channels = params.rgbChannels;
+      if (!channels) {
+        // Best-effort fallback for sources without channels.
+        const pixels = params.pixels;
+        if (!pixels) return;
+        processImage(
+          pixels,
+          params.width,
+          params.height,
+          params.stretch,
+          params.colormap,
+          params.blackPoint,
+          params.whitePoint,
+          params.gamma,
+          params.outputBlack,
+          params.outputWhite,
+          params.brightness,
+          params.contrast,
+          params.mtfMidtone,
+          params.curvePreset,
+          params.stretchParams,
+          params.pipelineOptions,
+        );
+        return;
+      }
+
+      // True-color rendering bypasses the scientific pipeline (v1).
+      if (!shouldUseChunkedRgbRender(params.width, params.height)) {
+        setIsProcessing(true);
+        setProcessingError(null);
+        try {
+          const rgba = renderTrueColorFromRgbChannels({
+            channels,
+            width: params.width,
+            height: params.height,
+            sourceType: params.sourceType,
+            stretch: params.stretch,
+            stretchParams: params.stretchParams,
+            blackPoint: params.blackPoint,
+            whitePoint: params.whitePoint,
+            gamma: params.gamma,
+            outputBlack: params.outputBlack,
+            outputWhite: params.outputWhite,
+            brightness: params.brightness,
+            contrast: params.contrast,
+            mtfMidtone: params.mtfMidtone,
+            curvePreset: params.curvePreset,
+          });
+          setRgbaData(rgba);
+          setDisplayWidth(params.width);
+          setDisplayHeight(params.height);
+        } catch (e) {
+          setProcessingError(e instanceof Error ? e.message : "Image processing failed");
+          setRgbaData(null);
+        } finally {
+          setIsProcessing(false);
+        }
+        return;
+      }
+
+      setIsProcessing(true);
+      setProcessingError(null);
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      renderTrueColorFromRgbChannelsChunked(
+        {
+          channels,
+          width: params.width,
+          height: params.height,
+          sourceType: params.sourceType,
+          stretch: params.stretch,
+          stretchParams: params.stretchParams,
+          blackPoint: params.blackPoint,
+          whitePoint: params.whitePoint,
+          gamma: params.gamma,
+          outputBlack: params.outputBlack,
+          outputWhite: params.outputWhite,
+          brightness: params.brightness,
+          contrast: params.contrast,
+          mtfMidtone: params.mtfMidtone,
+          curvePreset: params.curvePreset,
+        },
+        controller.signal,
+      )
+        .then((rgba) => {
+          if (!controller.signal.aborted) {
+            setRgbaData(rgba);
+            setDisplayWidth(params.width);
+            setDisplayHeight(params.height);
+          }
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) {
+            setProcessingError(e instanceof Error ? e.message : "Image processing failed");
+            setRgbaData(null);
+          }
+        })
+        .finally(() => {
+          setIsProcessing(false);
+        });
+    },
+    [processImage, resolveLuminancePixels],
+  );
+
+  const processImagePreviewSource = useCallback(
+    (params: {
+      renderMode: ViewerRenderMode;
+      sourceType?: ViewerRenderSourceType | null;
+      pixels: Float32Array | null;
+      rgbChannels?: ViewerRgbChannels | null;
+      width: number;
+      height: number;
+      stretch: StretchType;
+      colormap: ColormapType;
+      blackPoint?: number;
+      whitePoint?: number;
+      gamma?: number;
+      outputBlack?: number;
+      outputWhite?: number;
+      brightness?: number;
+      contrast?: number;
+      mtfMidtone?: number;
+      curvePreset?: ViewerCurvePreset;
+      stretchParams?: StretchParams;
+      pipelineOptions?: PipelineProcessingOptions;
+    }) => {
+      if (params.renderMode !== "true-color") {
+        const pixels = resolveLuminancePixels({
+          sourceType: params.sourceType,
+          pixels: params.pixels,
+          rgbChannels: params.rgbChannels,
+          width: params.width,
+          height: params.height,
+        });
+        if (!pixels) return;
+        processImagePreview(
+          pixels,
+          params.width,
+          params.height,
+          params.stretch,
+          params.colormap,
+          params.blackPoint,
+          params.whitePoint,
+          params.gamma,
+          params.outputBlack,
+          params.outputWhite,
+          params.brightness,
+          params.contrast,
+          params.mtfMidtone,
+          params.curvePreset,
+          params.stretchParams,
+          params.pipelineOptions,
+        );
+        return;
+      }
+
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
+
+      const channels = params.rgbChannels;
+      if (!channels) {
+        const pixels = params.pixels;
+        if (!pixels) return;
+        processImagePreview(
+          pixels,
+          params.width,
+          params.height,
+          params.stretch,
+          params.colormap,
+          params.blackPoint,
+          params.whitePoint,
+          params.gamma,
+          params.outputBlack,
+          params.outputWhite,
+          params.brightness,
+          params.contrast,
+          params.mtfMidtone,
+          params.curvePreset,
+          params.stretchParams,
+          params.pipelineOptions,
+        );
+        return;
+      }
+
+      if (!shouldUseChunkedRgbRender(params.width, params.height)) {
+        processImageSource(params);
+        return;
+      }
+
+      setIsProcessing(true);
+      setProcessingError(null);
+
+      try {
+        const preview = renderTrueColorPreviewFromRgbChannels({
+          channels,
+          width: params.width,
+          height: params.height,
+          sourceType: params.sourceType,
+          stretch: params.stretch,
+          stretchParams: params.stretchParams,
+          blackPoint: params.blackPoint,
+          whitePoint: params.whitePoint,
+          gamma: params.gamma,
+          outputBlack: params.outputBlack,
+          outputWhite: params.outputWhite,
+          brightness: params.brightness,
+          contrast: params.contrast,
+          mtfMidtone: params.mtfMidtone,
+          curvePreset: params.curvePreset,
+        });
+        setRgbaData(preview.rgbaData);
+        setDisplayWidth(preview.width);
+        setDisplayHeight(preview.height);
+      } catch {
+        // continue with full render
+      }
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      renderTrueColorFromRgbChannelsChunked(
+        {
+          channels,
+          width: params.width,
+          height: params.height,
+          sourceType: params.sourceType,
+          stretch: params.stretch,
+          stretchParams: params.stretchParams,
+          blackPoint: params.blackPoint,
+          whitePoint: params.whitePoint,
+          gamma: params.gamma,
+          outputBlack: params.outputBlack,
+          outputWhite: params.outputWhite,
+          brightness: params.brightness,
+          contrast: params.contrast,
+          mtfMidtone: params.mtfMidtone,
+          curvePreset: params.curvePreset,
+        },
+        controller.signal,
+      )
+        .then((rgba) => {
+          if (!controller.signal.aborted) {
+            setRgbaData(rgba);
+            setDisplayWidth(params.width);
+            setDisplayHeight(params.height);
+          }
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) {
+            setProcessingError(e instanceof Error ? e.message : "Image processing failed");
+          }
+        })
+        .finally(() => {
+          setIsProcessing(false);
+        });
+    },
+    [processImagePreview, processImageSource, resolveLuminancePixels],
+  );
+
   const getHistogram = useCallback((pixels: Float32Array, bins: number = 256) => {
     setHistogram(calculateHistogram(pixels, bins));
   }, []);
@@ -472,6 +888,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
     setIsProcessing(false);
     setProcessingError(null);
     extentCacheRef.current = null;
+    luminanceCacheRef.current = null;
   }, []);
 
   return {
@@ -487,6 +904,8 @@ export function useImageProcessing(): UseImageProcessingReturn {
     processingError,
     processImage,
     processImagePreview,
+    processImageSource,
+    processImagePreviewSource,
     getHistogram,
     getStats,
     getStatsAndHistogram,

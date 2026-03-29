@@ -161,6 +161,7 @@ describe("useImageProcessing", () => {
         1,
         0.5,
         "linear",
+        undefined,
         { profile: "standard", recipe },
       );
     });

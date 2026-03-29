@@ -37,7 +37,9 @@ import {
   DEFAULT_TIFF_TARGET_OPTIONS,
   DEFAULT_XISF_TARGET_OPTIONS,
   DEFAULT_SER_TARGET_OPTIONS,
+  DEFAULT_STRETCH_PARAMS,
   type ExportFormat,
+  type StretchParams,
   type StretchType,
   type ColormapType,
   type ProcessingAlgorithmProfile,
@@ -58,7 +60,9 @@ const STRETCH_OPTIONS: { key: StretchType; label: string }[] = [
   { key: "sqrt", label: "Sqrt" },
   { key: "log", label: "Log" },
   { key: "asinh", label: "Asinh" },
+  { key: "power", label: "Power" },
   { key: "zscale", label: "ZScale" },
+  { key: "minmax", label: "MinMax" },
   { key: "percentile", label: "Percentile" },
 ];
 
@@ -177,6 +181,13 @@ export default function ConvertScreen() {
   const viewerPreloadRadius = useSettingsStore((s) => s.viewerPreloadRadius);
   const frameClassificationConfig = useSettingsStore((s) => s.frameClassificationConfig);
   const effectiveProcessingProfile = currentOptions.profile ?? imageProcessingProfile;
+  const effectiveStretchParams = useMemo<StretchParams>(
+    () => ({
+      ...DEFAULT_STRETCH_PARAMS,
+      ...(currentOptions.stretchParams ?? {}),
+    }),
+    [currentOptions.stretchParams],
+  );
 
   useImageCacheWarmup({
     enabled: viewerPreloadNeighbors,
@@ -285,6 +296,7 @@ export default function ConvertScreen() {
         currentOptions.contrast,
         currentOptions.mtfMidtone,
         currentOptions.curvePreset,
+        currentOptions.stretchParams,
         { profile: effectiveProcessingProfile },
       );
     }
@@ -303,6 +315,7 @@ export default function ConvertScreen() {
     currentOptions.contrast,
     currentOptions.mtfMidtone,
     currentOptions.curvePreset,
+    currentOptions.stretchParams,
     currentOptions.profile,
     imageProcessingProfile,
   ]);
@@ -965,6 +978,114 @@ export default function ConvertScreen() {
                           ))}
                         </View>
                       </View>
+
+                      {(currentOptions.stretch === "asinh" ||
+                        currentOptions.stretch === "power" ||
+                        currentOptions.stretch === "percentile" ||
+                        currentOptions.stretch === "zscale") && (
+                        <View className="mt-3">
+                          {currentOptions.stretch === "asinh" && (
+                            <SimpleSlider
+                              label={t("viewer.asinhSoftening")}
+                              value={effectiveStretchParams.asinhSoftening ?? 10}
+                              min={1}
+                              max={100}
+                              step={1}
+                              onValueChange={(value) =>
+                                setOptions({
+                                  stretchParams: {
+                                    ...effectiveStretchParams,
+                                    asinhSoftening: value,
+                                  },
+                                })
+                              }
+                            />
+                          )}
+
+                          {currentOptions.stretch === "power" && (
+                            <SimpleSlider
+                              label={t("viewer.powerExponent")}
+                              value={effectiveStretchParams.powerExponent ?? 0.5}
+                              min={0.1}
+                              max={3}
+                              step={0.05}
+                              onValueChange={(value) =>
+                                setOptions({
+                                  stretchParams: {
+                                    ...effectiveStretchParams,
+                                    powerExponent: value,
+                                  },
+                                })
+                              }
+                            />
+                          )}
+
+                          {currentOptions.stretch === "zscale" && (
+                            <SimpleSlider
+                              label={t("viewer.zscaleContrast")}
+                              value={effectiveStretchParams.zscaleContrast ?? 0.25}
+                              min={0.05}
+                              max={1}
+                              step={0.01}
+                              onValueChange={(value) =>
+                                setOptions({
+                                  stretchParams: {
+                                    ...effectiveStretchParams,
+                                    zscaleContrast: value,
+                                  },
+                                })
+                              }
+                            />
+                          )}
+
+                          {currentOptions.stretch === "percentile" && (
+                            <>
+                              <SimpleSlider
+                                label={t("viewer.percentileLow")}
+                                value={effectiveStretchParams.percentileLow ?? 1}
+                                min={0}
+                                max={99}
+                                step={0.5}
+                                onValueChange={(value) => {
+                                  const nextLow = Math.max(0, Math.min(99, value));
+                                  const nextHigh = Math.max(
+                                    nextLow + 0.5,
+                                    effectiveStretchParams.percentileHigh ?? 99,
+                                  );
+                                  setOptions({
+                                    stretchParams: {
+                                      ...effectiveStretchParams,
+                                      percentileLow: nextLow,
+                                      percentileHigh: Math.min(100, nextHigh),
+                                    },
+                                  });
+                                }}
+                              />
+                              <SimpleSlider
+                                label={t("viewer.percentileHigh")}
+                                value={effectiveStretchParams.percentileHigh ?? 99}
+                                min={1}
+                                max={100}
+                                step={0.5}
+                                onValueChange={(value) => {
+                                  const nextHigh = Math.max(1, Math.min(100, value));
+                                  const nextLow = Math.min(
+                                    effectiveStretchParams.percentileLow ?? 1,
+                                    nextHigh - 0.5,
+                                  );
+                                  setOptions({
+                                    stretchParams: {
+                                      ...effectiveStretchParams,
+                                      percentileLow: Math.max(0, nextLow),
+                                      percentileHigh: nextHigh,
+                                    },
+                                  });
+                                }}
+                              />
+                            </>
+                          )}
+                        </View>
+                      )}
 
                       {/* Colormap */}
                       <View>

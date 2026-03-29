@@ -32,6 +32,7 @@ jest.mock("../../../lib/viewer/presets", () => ({
 describe("ViewerControls", () => {
   const baseProps = {
     stretch: "linear" as const,
+    stretchParams: {},
     colormap: "grayscale" as const,
     brightness: 0,
     contrast: 1,
@@ -50,6 +51,7 @@ describe("ViewerControls", () => {
     totalFrames: 1,
     isDataCube: false,
     onStretchChange: jest.fn(),
+    onStretchParamsChange: jest.fn(),
     onColormapChange: jest.fn(),
     onBrightnessChange: jest.fn(),
     onContrastChange: jest.fn(),

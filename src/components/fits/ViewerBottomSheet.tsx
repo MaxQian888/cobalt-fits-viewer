@@ -3,8 +3,10 @@ import { View, Text, ScrollView, useWindowDimensions } from "react-native";
 import { BottomSheet, Button, Chip } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useI18n } from "../../i18n/useI18n";
 import { ViewerControlPanel } from "./ViewerControlPanel";
 import type { ComponentProps } from "react";
+import { getColormapLabel, getStretchLabel } from "../../lib/viewer/labels";
 
 type ControlPanelProps = ComponentProps<typeof ViewerControlPanel>;
 
@@ -23,6 +25,7 @@ export function ViewerBottomSheet({
 }: ViewerBottomSheetProps) {
   const { height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const [sheetIndex, setSheetIndex] = useState(DEFAULT_OPEN_SNAP_INDEX);
   // Deferred open state: ensures the BottomSheet always mounts with isOpen=false
   // first, then transitions to true — required by heroui-native's internal
@@ -71,12 +74,24 @@ export function ViewerBottomSheet({
         >
           {/* Collapsed mini toolbar (visible at snap index 0) */}
           <View className="flex-row items-center justify-between px-3" style={{ height: 32 }}>
-            <View className="flex-row items-center gap-2">
-              <Text className="text-[10px] font-semibold text-muted uppercase">
-                {controlPanelProps.stretch}
+            <View className="flex-row items-center gap-2 flex-1 min-w-0">
+              <Text
+                className="text-[10px] font-semibold text-muted shrink"
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {getStretchLabel(t, controlPanelProps.stretch)}
               </Text>
-              <Text className="text-[10px] text-muted">·</Text>
-              <Text className="text-[10px] text-muted">{controlPanelProps.colormap}</Text>
+              <Text className="text-[10px] text-muted" allowFontScaling={false}>
+                ·
+              </Text>
+              <Text
+                className="text-[10px] text-muted shrink"
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {getColormapLabel(t, controlPanelProps.colormap)}
+              </Text>
             </View>
             <View className="flex-row items-center gap-1">
               {controlPanelProps.file?.object && (

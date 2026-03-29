@@ -12,12 +12,26 @@ export type AstrometryJobStatus =
   | "failure"
   | "cancelled";
 
+// ===== Job source =====
+
+export type AstrometryJobSourceType = "fits" | "imageUri" | "url";
+
 // ===== 解析任务 =====
 export interface AstrometryJob {
   /** 本地 UUID */
   id: string;
   /** 关联的 FITS 文件 ID */
   fileId?: string;
+  /**
+   * Job source type.
+   *
+   * Backwards compatibility:
+   * - Legacy jobs created before this field existed will have no `sourceType`.
+   * - If a legacy job has `fileId`, treat it as a FITS-sourced job.
+   */
+  sourceType?: AstrometryJobSourceType;
+  /** Source URI for non-FITS jobs (local image URI or remote URL). */
+  sourceUri?: string;
   /** 文件名 */
   fileName: string;
   /** 缩略图 URI */

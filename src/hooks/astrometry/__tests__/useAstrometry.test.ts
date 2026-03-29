@@ -15,7 +15,7 @@ jest.mock("../../../lib/astrometry/astrometryService", () => ({
   solveUrl: jest.fn(),
   cancelJob: jest.fn(),
   cancelAllJobs: jest.fn(),
-  getActiveJobCount: jest.fn(),
+  getActiveJobCount: jest.fn(() => 0),
   getServerUrl: jest.fn(() => "https://server"),
   clearSession: jest.fn(),
 }));
@@ -145,7 +145,6 @@ describe("useAstrometry", () => {
     );
     useFitsStore.getState.mockImplementation(() => fitsState);
 
-    serviceLib.getActiveJobCount.mockReturnValue(0);
     clientLib.getApiKey.mockResolvedValue("api-key");
     clientLib.testConnection.mockResolvedValue(true);
     clientLib.saveApiKey.mockResolvedValue(undefined);
@@ -161,7 +160,7 @@ describe("useAstrometry", () => {
     jest.useRealTimers();
   });
 
-  it("submits file/image/url jobs and respects concurrency", () => {
+  it("submits file/image/url jobs and dispatches queued jobs when capacity becomes available", () => {
     const { result } = renderHook(() => useAstrometry());
 
     filesMap.delete("f1");
@@ -182,14 +181,34 @@ describe("useAstrometry", () => {
       expect.any(Function),
     );
 
-    serviceLib.getActiveJobCount.mockReturnValue(99);
     const imageJob = result.current.submitImage("file:///x.png", "x.png");
     expect(imageJob).toBe("job-2");
     expect(serviceLib.solveFile).toHaveBeenCalledTimes(1);
 
-    serviceLib.getActiveJobCount.mockReturnValue(0);
     const urlJob = result.current.submitUrl("https://x/y.png", "y.png");
     expect(urlJob).toBe("job-3");
+    expect(serviceLib.solveUrl).not.toHaveBeenCalled();
+
+    const onUpdate = serviceLib.solveFile.mock.calls[0][3] as (
+      jobId: string,
+      updates: Record<string, unknown>,
+    ) => void;
+
+    // Complete job-1, should start queued job-2 (image URI).
+    act(() => {
+      onUpdate("job-1", { status: "success" });
+    });
+    expect(serviceLib.solveFile).toHaveBeenCalledWith(
+      "job-2",
+      "file:///x.png",
+      astrometryState.config,
+      expect.any(Function),
+    );
+
+    // Complete job-2, should start queued job-3 (URL).
+    act(() => {
+      onUpdate("job-2", { status: "success" });
+    });
     expect(serviceLib.solveUrl).toHaveBeenCalledWith(
       "job-3",
       "https://x/y.png",
@@ -200,8 +219,8 @@ describe("useAstrometry", () => {
 
   it("retries/cancels jobs and cancels all active jobs", () => {
     astrometryState.jobs = [
-      { id: "j1", fileId: "f1", status: "failure", progress: 0 },
-      { id: "j2", fileId: "f2", status: "pending", progress: 0 },
+      { id: "j1", fileId: "f1", status: "failure", progress: 0, createdAt: 1, updatedAt: 1 },
+      { id: "j2", fileId: "f2", status: "pending", progress: 0, createdAt: 2, updatedAt: 2 },
     ];
     const { result } = renderHook(() => useAstrometry());
 
@@ -212,7 +231,8 @@ describe("useAstrometry", () => {
       "j1",
       expect.objectContaining({ status: "pending", progress: 0 }),
     );
-    expect(serviceLib.solveFile).toHaveBeenCalledWith(
+    // With maxConcurrent=1 the existing pending job is dispatched first; retrying keeps j1 pending.
+    expect(serviceLib.solveFile).not.toHaveBeenCalledWith(
       "j1",
       "/tmp/a.fits",
       astrometryState.config,
@@ -229,10 +249,20 @@ describe("useAstrometry", () => {
     });
 
     act(() => {
+      result.current.retryJob("j1");
+    });
+    expect(serviceLib.solveFile).toHaveBeenCalledWith(
+      "j1",
+      "/tmp/a.fits",
+      astrometryState.config,
+      expect.any(Function),
+    );
+
+    act(() => {
       result.current.cancelAllJobs();
     });
     expect(serviceLib.cancelAllJobs).toHaveBeenCalled();
-    expect(astrometryState.updateJob).toHaveBeenCalledWith("j2", {
+    expect(astrometryState.updateJob).toHaveBeenCalledWith("j1", {
       status: "cancelled",
       progress: 0,
     });
@@ -260,20 +290,112 @@ describe("useAstrometry", () => {
     expect(useHapticFeedback).toHaveBeenCalled();
   });
 
-  it("resumes stale jobs on mount and processes queue after timeout", () => {
+  it("resumes stale jobs on mount", () => {
     astrometryState.jobs = [
-      { id: "stale-1", fileId: "f1", status: "uploading" },
-      { id: "ok-1", fileId: "f2", status: "success" },
+      { id: "stale-1", fileId: "f1", status: "uploading", createdAt: 1, updatedAt: 1 },
+      { id: "ok-1", fileId: "f2", status: "success", createdAt: 2, updatedAt: 2 },
     ];
 
     renderHook(() => useAstrometry());
-    act(() => {
-      jest.advanceTimersByTime(500);
-    });
 
-    expect(astrometryState.updateJob).toHaveBeenCalledWith("stale-1", {
-      status: "pending",
-      progress: 0,
+    expect(astrometryState.updateJob).toHaveBeenCalledWith(
+      "stale-1",
+      expect.objectContaining({ status: "pending", progress: 0 }),
+    );
+    expect(serviceLib.solveFile).toHaveBeenCalledWith(
+      "stale-1",
+      "/tmp/a.fits",
+      astrometryState.config,
+      expect.any(Function),
+    );
+  });
+
+  it("dispatches persisted pending jobs on mount", () => {
+    astrometryState.jobs = [
+      {
+        id: "p1",
+        sourceType: "url",
+        sourceUri: "https://example.com/x.png",
+        fileName: "x.png",
+        status: "pending",
+        progress: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+
+    renderHook(() => useAstrometry());
+
+    expect(serviceLib.solveUrl).toHaveBeenCalledWith(
+      "p1",
+      "https://example.com/x.png",
+      astrometryState.config,
+      expect.any(Function),
+    );
+  });
+
+  it("retries url/imageUri jobs and fails explicitly when source is missing", () => {
+    astrometryState.config.maxConcurrent = 3;
+    astrometryState.jobs = [
+      {
+        id: "u1",
+        sourceType: "url",
+        sourceUri: "https://example.com/u.png",
+        fileName: "u.png",
+        status: "failure",
+        progress: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: "i1",
+        sourceType: "imageUri",
+        sourceUri: "file:///tmp/i.png",
+        fileName: "i.png",
+        status: "failure",
+        progress: 0,
+        createdAt: 2,
+        updatedAt: 2,
+      },
+      {
+        id: "bad-1",
+        fileName: "bad",
+        status: "failure",
+        progress: 0,
+        createdAt: 3,
+        updatedAt: 3,
+      },
+    ];
+
+    const { result } = renderHook(() => useAstrometry());
+
+    act(() => {
+      result.current.retryJob("u1");
     });
+    expect(serviceLib.solveUrl).toHaveBeenCalledWith(
+      "u1",
+      "https://example.com/u.png",
+      astrometryState.config,
+      expect.any(Function),
+    );
+
+    act(() => {
+      result.current.retryJob("i1");
+    });
+    expect(serviceLib.solveFile).toHaveBeenCalledWith(
+      "i1",
+      "file:///tmp/i.png",
+      astrometryState.config,
+      expect.any(Function),
+    );
+
+    act(() => {
+      result.current.retryJob("bad-1");
+    });
+    expect(
+      astrometryState.updateJob.mock.calls.some(
+        (c) => c[0] === "bad-1" && c[1]?.status === "failure",
+      ),
+    ).toBe(true);
   });
 });

@@ -22,6 +22,7 @@ describe("ViewerToolbar", () => {
     prevId: "prev-1",
     nextId: "next-1",
     showControls: false,
+    showHud: true,
     hasAstrometryResult: false,
     isAstrometryActive: false,
     showAstrometryResult: false,
@@ -37,6 +38,7 @@ describe("ViewerToolbar", () => {
     onExport: jest.fn(),
     onAstrometry: jest.fn(),
     onToggleControls: jest.fn(),
+    onToggleHud: jest.fn(),
   };
 
   beforeEach(() => {
@@ -120,6 +122,7 @@ describe("ViewerToolbar", () => {
     const { getByText } = render(<ViewerToolbar {...baseProps} />);
     fireEvent.press(getByText("ellipsis-horizontal"));
     // More menu should now show actions
+    expect(getByText("viewer.hideHud")).toBeTruthy();
     expect(getByText("common.favorite")).toBeTruthy();
     expect(getByText("header.title")).toBeTruthy();
     expect(getByText("editor.title")).toBeTruthy();

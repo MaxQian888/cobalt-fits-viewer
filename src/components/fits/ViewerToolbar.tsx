@@ -13,6 +13,7 @@ interface ViewerToolbarProps {
   prevId: string | null;
   nextId: string | null;
   showControls: boolean;
+  showHud: boolean;
   hasAstrometryResult: boolean;
   isAstrometryActive: boolean;
   onToggleFullscreen: () => void;
@@ -27,6 +28,7 @@ interface ViewerToolbarProps {
   onExport: () => void;
   onAstrometry: () => void;
   onToggleControls: () => void;
+  onToggleHud: () => void;
   onImportWCS?: () => void;
 }
 
@@ -37,6 +39,7 @@ export function ViewerToolbar({
   prevId,
   nextId,
   showControls,
+  showHud,
   hasAstrometryResult,
   isAstrometryActive,
   onToggleFullscreen,
@@ -51,6 +54,7 @@ export function ViewerToolbar({
   onExport,
   onAstrometry,
   onToggleControls,
+  onToggleHud,
   onImportWCS,
 }: ViewerToolbarProps) {
   const { t } = useI18n();
@@ -70,6 +74,11 @@ export function ViewerToolbar({
     colorClass?: string;
     disabled?: boolean;
   }[] = [
+    {
+      label: showHud ? t("viewer.hideHud") : t("viewer.showHud"),
+      icon: showHud ? "eye-off-outline" : "eye-outline",
+      onPress: onToggleHud,
+    },
     {
       label: isFavorite ? t("common.unfavorite") : t("common.favorite"),
       icon: isFavorite ? "heart" : "heart-outline",

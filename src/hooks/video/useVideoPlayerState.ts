@@ -21,6 +21,8 @@ export interface VideoPlayerState {
   playbackRate: number;
   isMuted: boolean;
   volume: number;
+  availableVideoTracks: unknown[];
+  hasSupportedVideoTrack: boolean | null;
   availableAudioTracks: AudioTrack[];
   availableSubtitleTracks: SubtitleTrack[];
   activeAudioTrackId: string | null;
@@ -70,6 +72,8 @@ export function useVideoPlayerState(
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(1);
+  const [availableVideoTracks, setAvailableVideoTracks] = useState<unknown[]>([]);
+  const [hasSupportedVideoTrack, setHasSupportedVideoTrack] = useState<boolean | null>(null);
   const [availableAudioTracks, setAvailableAudioTracks] = useState<AudioTrack[]>([]);
   const [availableSubtitleTracks, setAvailableSubtitleTracks] = useState<SubtitleTrack[]>([]);
   const [activeAudioTrackId, setActiveAudioTrackId] = useState<string | null>(null);
@@ -79,6 +83,15 @@ export function useVideoPlayerState(
   useEffect(() => {
     setIsMuted(player.muted);
     setVolume(player.volume ?? 1);
+    const initialVideoTracks = player.availableVideoTracks ?? [];
+    setAvailableVideoTracks(initialVideoTracks);
+    setHasSupportedVideoTrack(
+      Array.isArray(initialVideoTracks) && initialVideoTracks.length > 0
+        ? initialVideoTracks.some((track) =>
+            Boolean((track as { isSupported?: boolean } | null)?.isSupported),
+          )
+        : null,
+    );
     setAvailableAudioTracks(player.availableAudioTracks ?? []);
     setAvailableSubtitleTracks(player.availableSubtitleTracks ?? []);
     setActiveAudioTrackId(player.audioTrack?.id ?? null);
@@ -100,8 +113,17 @@ export function useVideoPlayerState(
     });
     const subLoad = player.addListener(
       "sourceLoad",
-      ({ duration, availableAudioTracks, availableSubtitleTracks }) => {
+      ({ duration, availableAudioTracks, availableSubtitleTracks, availableVideoTracks }) => {
         setDurationSec(duration);
+        const nextVideoTracks = availableVideoTracks ?? [];
+        setAvailableVideoTracks(nextVideoTracks);
+        setHasSupportedVideoTrack(
+          Array.isArray(nextVideoTracks) && nextVideoTracks.length > 0
+            ? nextVideoTracks.some((track) =>
+                Boolean((track as { isSupported?: boolean } | null)?.isSupported),
+              )
+            : null,
+        );
         setAvailableAudioTracks(availableAudioTracks);
         setAvailableSubtitleTracks(availableSubtitleTracks);
         setIsPlayerReady(true);
@@ -135,6 +157,8 @@ export function useVideoPlayerState(
       setPlayerError(null);
       setCurrentTimeSec(0);
       setDurationSec(0);
+      setAvailableVideoTracks([]);
+      setHasSupportedVideoTrack(null);
       setAvailableAudioTracks([]);
       setAvailableSubtitleTracks([]);
       setActiveAudioTrackId(null);
@@ -275,6 +299,8 @@ export function useVideoPlayerState(
     playbackRate,
     isMuted,
     volume,
+    availableVideoTracks,
+    hasSupportedVideoTrack,
     availableAudioTracks,
     availableSubtitleTracks,
     activeAudioTrackId,

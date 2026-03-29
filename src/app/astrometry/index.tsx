@@ -32,6 +32,22 @@ import type { FitsMetadata } from "../../lib/fits/types";
 
 type TabKey = "all" | "active" | "completed" | "failed";
 
+function deriveFilenameFromUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  try {
+    const parsed = new URL(trimmed);
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    const last = parts[parts.length - 1];
+    if (last) return decodeURIComponent(last);
+  } catch {
+    // Fall back to legacy string parsing below.
+  }
+
+  const withoutQueryOrHash = trimmed.split(/[?#]/)[0] ?? trimmed;
+  const last = withoutQueryOrHash.split("/").filter(Boolean).pop();
+  return last || "url_image";
+}
+
 export default function AstrometryScreen() {
   const router = useRouter();
   const { t } = useI18n();
@@ -110,8 +126,9 @@ export default function AstrometryScreen() {
   // 提交 URL
   const handleSubmitUrl = useCallback(() => {
     if (!urlInput.trim()) return;
-    const fileName = urlInput.split("/").pop() ?? "url_image";
-    submitUrl(urlInput.trim(), fileName);
+    const trimmedUrl = urlInput.trim();
+    const fileName = deriveFilenameFromUrl(trimmedUrl);
+    submitUrl(trimmedUrl, fileName);
     setUrlInput("");
     setShowUrlDialog(false);
     haptics.notify(Haptics.NotificationFeedbackType.Success);

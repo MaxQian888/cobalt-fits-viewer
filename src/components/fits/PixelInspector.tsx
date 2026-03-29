@@ -8,6 +8,7 @@ interface PixelInspectorProps {
   x: number;
   y: number;
   value: number | null;
+  rgb?: { r: number; g: number; b: number } | null;
   ra?: string;
   dec?: string;
   visible?: boolean;
@@ -18,6 +19,7 @@ export function PixelInspector({
   x,
   y,
   value,
+  rgb,
   ra,
   dec,
   visible = true,
@@ -48,7 +50,7 @@ export function PixelInspector({
     transform: [{ translateX: offsetX.value }, { translateY: offsetY.value }],
   }));
 
-  if (!visible || value === null) return null;
+  if (!visible || (value === null && !rgb)) return null;
 
   return (
     <GestureDetector gesture={dragGesture}>
@@ -64,9 +66,17 @@ export function PixelInspector({
             <Text className="text-[9px] text-muted">
               X: {x} Y: {y}
             </Text>
-            <Text className="text-[9px] text-muted">
-              {t("viewer.value")}: {value.toFixed(decimalPlaces)}
-            </Text>
+            {value !== null && (
+              <Text className="text-[9px] text-muted">
+                {t("viewer.value")}: {value.toFixed(decimalPlaces)}
+              </Text>
+            )}
+            {rgb && (
+              <Text className="text-[9px] text-muted">
+                RGB: {rgb.r.toFixed(decimalPlaces)}, {rgb.g.toFixed(decimalPlaces)},{" "}
+                {rgb.b.toFixed(decimalPlaces)}
+              </Text>
+            )}
             {ra && dec && (
               <Text className="text-[9px] text-muted">
                 RA: {ra} Dec: {dec}

@@ -3,6 +3,7 @@ import type {
   ProcessingAlgorithmProfile,
   ProcessingNode,
   ProcessingPipelineSnapshot,
+  StretchParams,
   StretchType,
   ViewerCurvePreset,
 } from "../fits/types";
@@ -17,6 +18,7 @@ import type {
 
 export interface ProcessingRenderOptions {
   stretch: StretchType;
+  stretchParams?: StretchParams;
   colormap: ColormapType;
   blackPoint?: number;
   whitePoint?: number;
@@ -152,6 +154,7 @@ export function executeProcessingPipeline(params: {
   let colorState: ProcessingRGBAState = {
     rgbaData: fitsToRGBA(scientificState.pixels, scientificState.width, scientificState.height, {
       stretch: params.renderOptions.stretch,
+      stretchParams: params.renderOptions.stretchParams,
       colormap: params.renderOptions.colormap,
       blackPoint: params.renderOptions.blackPoint ?? 0,
       whitePoint: params.renderOptions.whitePoint ?? 1,

@@ -21,7 +21,7 @@ import { PixelInspector } from "../../components/fits/PixelInspector";
 import { Minimap } from "../../components/fits/Minimap";
 import { SimpleSlider } from "../../components/common/SimpleSlider";
 import { useSettingsStore } from "../../stores/app/useSettingsStore";
-import type { ViewerCurvePreset } from "../../lib/fits/types";
+import { DEFAULT_STRETCH_PARAMS, type ViewerCurvePreset } from "../../lib/fits/types";
 import {
   resolveAdjustmentsFromPreset,
   resolveOverlaysFromPreset,
@@ -35,6 +35,7 @@ import { computeAutoStretch } from "../../lib/utils/pixelMath";
 import { isProcessableImageMedia } from "../../lib/import/imageParsePipeline";
 import { pickImageLikeIds } from "../../lib/viewer/compareRouting";
 import { normalizeProcessingPipelineSnapshot } from "../../lib/processing/recipe";
+import { getDefaultViewerRenderMode } from "../../lib/viewer/renderMode";
 
 const MODES: { key: CompareMode; labelKey: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: "blink", labelKey: "compare.modeBlink", icon: "eye-outline" },
@@ -88,6 +89,7 @@ export default function CompareScreen() {
   const imageFiles = useMemo(() => files.filter((file) => isProcessableImageMedia(file)), [files]);
   const updateFile = useFitsStore((s) => s.updateFile);
   const defaultStretch = useSettingsStore((s) => s.defaultStretch);
+  const defaultStretchParams = useSettingsStore((s) => s.defaultStretchParams);
   const defaultColormap = useSettingsStore((s) => s.defaultColormap);
   const defaultBlackPoint = useSettingsStore((s) => s.defaultBlackPoint);
   const defaultWhitePoint = useSettingsStore((s) => s.defaultWhitePoint);
@@ -133,6 +135,7 @@ export default function CompareScreen() {
   const defaultAdjustments = useMemo<ViewerAdjustments>(
     () => ({
       stretch: defaultStretch,
+      stretchParams: { ...(defaultStretchParams ?? DEFAULT_STRETCH_PARAMS) },
       colormap: defaultColormap,
       blackPoint: defaultBlackPoint,
       whitePoint: defaultWhitePoint,
@@ -145,7 +148,14 @@ export default function CompareScreen() {
       mtfMidtone: 0.5,
       curvePreset: "linear",
     }),
-    [defaultStretch, defaultColormap, defaultBlackPoint, defaultWhitePoint, defaultGamma],
+    [
+      defaultStretch,
+      defaultStretchParams,
+      defaultColormap,
+      defaultBlackPoint,
+      defaultWhitePoint,
+      defaultGamma,
+    ],
   );
   const defaultOverlays = useMemo<ViewerOverlays>(
     () => ({
@@ -192,6 +202,7 @@ export default function CompareScreen() {
   const {
     metadata: metadataA,
     pixels: pixelsA,
+    rgbChannels: rgbChannelsA,
     dimensions: dimensionsA,
     isLoading: fitsLoadingA,
     error: fitsErrorA,
@@ -200,6 +211,7 @@ export default function CompareScreen() {
   const {
     metadata: metadataB,
     pixels: pixelsB,
+    rgbChannels: rgbChannelsB,
     dimensions: dimensionsB,
     isLoading: fitsLoadingB,
     error: fitsErrorB,
@@ -209,8 +221,8 @@ export default function CompareScreen() {
     rgbaData: rgbaDataA,
     displayWidth: displayWidthA,
     displayHeight: displayHeightA,
-    processImage: processImageA,
-    processImagePreview: processImagePreviewA,
+    processImageSource: processImageSourceA,
+    processImagePreviewSource: processImagePreviewSourceA,
     isProcessing: isProcessingA,
     processingError: processingErrorA,
   } = procA;
@@ -218,8 +230,8 @@ export default function CompareScreen() {
     rgbaData: rgbaDataB,
     displayWidth: displayWidthB,
     displayHeight: displayHeightB,
-    processImage: processImageB,
-    processImagePreview: processImagePreviewB,
+    processImageSource: processImageSourceB,
+    processImagePreviewSource: processImagePreviewSourceB,
     isProcessing: isProcessingB,
     processingError: processingErrorB,
   } = procB;
@@ -240,6 +252,35 @@ export default function CompareScreen() {
   }, [fileB?.editorRecipe, viewerApplyEditorRecipe]);
   const pipelineProfileA = activeRecipeA ? undefined : imageProcessingProfile;
   const pipelineProfileB = activeRecipeB ? undefined : imageProcessingProfile;
+
+  const [renderModeA, setRenderModeA] = useState<"scientific-luminance" | "true-color">(
+    "scientific-luminance",
+  );
+  const [renderModeB, setRenderModeB] = useState<"scientific-luminance" | "true-color">(
+    "scientific-luminance",
+  );
+
+  useEffect(() => {
+    if (!fileA) return;
+    const sourceType = (metadataA?.sourceType ?? fileA.sourceType) as "fits" | "raster" | undefined;
+    setRenderModeA(
+      getDefaultViewerRenderMode({
+        sourceType: sourceType ?? null,
+        rgbChannels: rgbChannelsA ?? null,
+      }),
+    );
+  }, [fileA, metadataA?.sourceType, rgbChannelsA]);
+
+  useEffect(() => {
+    if (!fileB) return;
+    const sourceType = (metadataB?.sourceType ?? fileB.sourceType) as "fits" | "raster" | undefined;
+    setRenderModeB(
+      getDefaultViewerRenderMode({
+        sourceType: sourceType ?? null,
+        rgbChannels: rgbChannelsB ?? null,
+      }),
+    );
+  }, [fileB, metadataB?.sourceType, rgbChannelsB]);
 
   const [adjustmentsA, setAdjustmentsA] = useState(defaultAdjustments);
   const [adjustmentsB, setAdjustmentsB] = useState(defaultAdjustments);
@@ -274,8 +315,16 @@ export default function CompareScreen() {
   const canvasARef = useRef<FitsCanvasHandle>(null);
   const canvasBRef = useRef<FitsCanvasHandle>(null);
   const splitStartRef = useRef(splitPosition);
-  const prevPixelsA = useRef<Float32Array | null>(null);
-  const prevPixelsB = useRef<Float32Array | null>(null);
+  const prevPixelsA = useRef<{
+    pixels: typeof pixelsA;
+    rgbChannels: typeof rgbChannelsA;
+    renderMode: typeof renderModeA;
+  } | null>(null);
+  const prevPixelsB = useRef<{
+    pixels: typeof pixelsB;
+    rgbChannels: typeof rgbChannelsB;
+    renderMode: typeof renderModeB;
+  } | null>(null);
   const syncedTargetTransformRef = useRef<
     Partial<Record<"A" | "B", { scale: number; translateX: number; translateY: number }>>
   >({});
@@ -370,129 +419,153 @@ export default function CompareScreen() {
   }, [activeSide, fileA?.viewerPreset, fileB?.viewerPreset, defaultOverlays]);
 
   useEffect(() => {
-    if (!pixelsA || !dimensionsA) return;
-    const isNew = prevPixelsA.current !== pixelsA;
-    prevPixelsA.current = pixelsA;
+    if (!dimensionsA) return;
+    if (!pixelsA && !rgbChannelsA) return;
+
+    const sourceType = (metadataA?.sourceType ?? fileA?.sourceType) as
+      | "fits"
+      | "raster"
+      | undefined;
+
+    const prev = prevPixelsA.current;
+    const isNew =
+      !prev ||
+      prev.pixels !== pixelsA ||
+      prev.rgbChannels !== rgbChannelsA ||
+      prev.renderMode !== renderModeA;
+    prevPixelsA.current = { pixels: pixelsA, rgbChannels: rgbChannelsA, renderMode: renderModeA };
+
+    const pipelineOptions =
+      renderModeA === "true-color"
+        ? undefined
+        : {
+            profile: pipelineProfileA,
+            recipe: activeRecipeA,
+          };
+
+    const renderParams = {
+      renderMode: renderModeA,
+      sourceType: sourceType ?? null,
+      pixels: pixelsA,
+      rgbChannels: rgbChannelsA,
+      width: dimensionsA.width,
+      height: dimensionsA.height,
+      stretch: adjustmentsA.stretch,
+      colormap: adjustmentsA.colormap,
+      blackPoint: adjustmentsA.blackPoint,
+      whitePoint: adjustmentsA.whitePoint,
+      gamma: adjustmentsA.gamma,
+      outputBlack: adjustmentsA.outputBlack,
+      outputWhite: adjustmentsA.outputWhite,
+      brightness: adjustmentsA.brightness,
+      contrast: adjustmentsA.contrast,
+      mtfMidtone: adjustmentsA.mtfMidtone,
+      curvePreset: adjustmentsA.curvePreset,
+      stretchParams: adjustmentsA.stretchParams,
+      pipelineOptions,
+    } as const;
+
     if (isNew) {
-      const processFn = useHighQualityPreview ? processImageA : processImagePreviewA;
-      processFn(
-        pixelsA,
-        dimensionsA.width,
-        dimensionsA.height,
-        adjustmentsA.stretch,
-        adjustmentsA.colormap,
-        adjustmentsA.blackPoint,
-        adjustmentsA.whitePoint,
-        adjustmentsA.gamma,
-        adjustmentsA.outputBlack,
-        adjustmentsA.outputWhite,
-        adjustmentsA.brightness,
-        adjustmentsA.contrast,
-        adjustmentsA.mtfMidtone,
-        adjustmentsA.curvePreset,
-        {
-          profile: pipelineProfileA,
-          recipe: activeRecipeA,
-        },
-      );
+      const processFn = useHighQualityPreview ? processImageSourceA : processImagePreviewSourceA;
+      if (typeof processFn === "function") {
+        processFn(renderParams);
+      }
       return;
     }
+
     const timer = setTimeout(() => {
-      processImageA(
-        pixelsA,
-        dimensionsA.width,
-        dimensionsA.height,
-        adjustmentsA.stretch,
-        adjustmentsA.colormap,
-        adjustmentsA.blackPoint,
-        adjustmentsA.whitePoint,
-        adjustmentsA.gamma,
-        adjustmentsA.outputBlack,
-        adjustmentsA.outputWhite,
-        adjustmentsA.brightness,
-        adjustmentsA.contrast,
-        adjustmentsA.mtfMidtone,
-        adjustmentsA.curvePreset,
-        {
-          profile: pipelineProfileA,
-          recipe: activeRecipeA,
-        },
-      );
+      processImageSourceA(renderParams);
     }, debounceMs);
     return () => clearTimeout(timer);
   }, [
     pixelsA,
+    rgbChannelsA,
     dimensionsA,
+    fileA?.sourceType,
+    metadataA?.sourceType,
+    renderModeA,
     adjustmentsA,
-    processImageA,
-    processImagePreviewA,
+    processImageSourceA,
+    processImagePreviewSourceA,
     debounceMs,
     useHighQualityPreview,
-    pipelineProfileA,
-    activeRecipeA,
+    renderModeA === "true-color" ? null : pipelineProfileA,
+    renderModeA === "true-color" ? null : activeRecipeA,
   ]);
 
   useEffect(() => {
-    if (!pixelsB || !dimensionsB) return;
-    const isNew = prevPixelsB.current !== pixelsB;
-    prevPixelsB.current = pixelsB;
+    if (!dimensionsB) return;
+    if (!pixelsB && !rgbChannelsB) return;
+
+    const sourceType = (metadataB?.sourceType ?? fileB?.sourceType) as
+      | "fits"
+      | "raster"
+      | undefined;
+
+    const prev = prevPixelsB.current;
+    const isNew =
+      !prev ||
+      prev.pixels !== pixelsB ||
+      prev.rgbChannels !== rgbChannelsB ||
+      prev.renderMode !== renderModeB;
+    prevPixelsB.current = { pixels: pixelsB, rgbChannels: rgbChannelsB, renderMode: renderModeB };
+
+    const pipelineOptions =
+      renderModeB === "true-color"
+        ? undefined
+        : {
+            profile: pipelineProfileB,
+            recipe: activeRecipeB,
+          };
+
+    const renderParams = {
+      renderMode: renderModeB,
+      sourceType: sourceType ?? null,
+      pixels: pixelsB,
+      rgbChannels: rgbChannelsB,
+      width: dimensionsB.width,
+      height: dimensionsB.height,
+      stretch: adjustmentsB.stretch,
+      colormap: adjustmentsB.colormap,
+      blackPoint: adjustmentsB.blackPoint,
+      whitePoint: adjustmentsB.whitePoint,
+      gamma: adjustmentsB.gamma,
+      outputBlack: adjustmentsB.outputBlack,
+      outputWhite: adjustmentsB.outputWhite,
+      brightness: adjustmentsB.brightness,
+      contrast: adjustmentsB.contrast,
+      mtfMidtone: adjustmentsB.mtfMidtone,
+      curvePreset: adjustmentsB.curvePreset,
+      stretchParams: adjustmentsB.stretchParams,
+      pipelineOptions,
+    } as const;
+
     if (isNew) {
-      const processFn = useHighQualityPreview ? processImageB : processImagePreviewB;
-      processFn(
-        pixelsB,
-        dimensionsB.width,
-        dimensionsB.height,
-        adjustmentsB.stretch,
-        adjustmentsB.colormap,
-        adjustmentsB.blackPoint,
-        adjustmentsB.whitePoint,
-        adjustmentsB.gamma,
-        adjustmentsB.outputBlack,
-        adjustmentsB.outputWhite,
-        adjustmentsB.brightness,
-        adjustmentsB.contrast,
-        adjustmentsB.mtfMidtone,
-        adjustmentsB.curvePreset,
-        {
-          profile: pipelineProfileB,
-          recipe: activeRecipeB,
-        },
-      );
+      const processFn = useHighQualityPreview ? processImageSourceB : processImagePreviewSourceB;
+      if (typeof processFn === "function") {
+        processFn(renderParams);
+      }
       return;
     }
+
     const timer = setTimeout(() => {
-      processImageB(
-        pixelsB,
-        dimensionsB.width,
-        dimensionsB.height,
-        adjustmentsB.stretch,
-        adjustmentsB.colormap,
-        adjustmentsB.blackPoint,
-        adjustmentsB.whitePoint,
-        adjustmentsB.gamma,
-        adjustmentsB.outputBlack,
-        adjustmentsB.outputWhite,
-        adjustmentsB.brightness,
-        adjustmentsB.contrast,
-        adjustmentsB.mtfMidtone,
-        adjustmentsB.curvePreset,
-        {
-          profile: pipelineProfileB,
-          recipe: activeRecipeB,
-        },
-      );
+      processImageSourceB(renderParams);
     }, debounceMs);
     return () => clearTimeout(timer);
   }, [
     pixelsB,
+    rgbChannelsB,
     dimensionsB,
+    fileB?.sourceType,
+    metadataB?.sourceType,
+    renderModeB,
     adjustmentsB,
-    processImageB,
-    processImagePreviewB,
+    processImageSourceB,
+    processImagePreviewSourceB,
     debounceMs,
     useHighQualityPreview,
-    pipelineProfileB,
-    activeRecipeB,
+    renderModeB === "true-color" ? null : pipelineProfileB,
+    renderModeB === "true-color" ? null : activeRecipeB,
   ]);
 
   const activeAdjustments = activeSide === "A" ? adjustmentsA : adjustmentsB;
@@ -513,11 +586,31 @@ export default function CompareScreen() {
   const handleAutoStretch = useCallback(() => {
     const pixels = activeSide === "A" ? pixelsA : pixelsB;
     if (!pixels) return;
-    const { blackPoint, whitePoint } = computeAutoStretch(pixels);
+    const raw = computeAutoStretch(pixels);
+    let blackPoint = Number.isFinite(raw.blackPoint) ? clamp(raw.blackPoint, 0, 1) : 0;
+    let whitePoint = Number.isFinite(raw.whitePoint) ? clamp(raw.whitePoint, 0, 1) : 1;
+    if (blackPoint > whitePoint) {
+      const tmp = blackPoint;
+      blackPoint = whitePoint;
+      whitePoint = tmp;
+    }
+    if (whitePoint - blackPoint < 0.01) {
+      const mid = (blackPoint + whitePoint) / 2;
+      blackPoint = clamp(mid - 0.005, 0, 1);
+      whitePoint = clamp(mid + 0.005, 0, 1);
+      if (whitePoint - blackPoint < 0.01) {
+        blackPoint = 0;
+        whitePoint = 1;
+      }
+    }
+
+    const midtone = Number.isFinite(raw.midtone) ? clamp(raw.midtone, 0.001, 0.999) : 0.5;
+    const gamma = clamp(Math.log(midtone) / Math.log(0.5), 0.1, 5);
     updateAdjustments({
       blackPoint,
       whitePoint,
-      midtone: 0.5,
+      midtone,
+      gamma,
       stretch: "asinh",
     });
   }, [activeSide, pixelsA, pixelsB, updateAdjustments]);
@@ -592,11 +685,28 @@ export default function CompareScreen() {
 
   const activeCursor = activeSide === "A" ? cursorA : cursorB;
   const activePixels = activeSide === "A" ? pixelsA : pixelsB;
+  const activeRgbChannels = activeSide === "A" ? rgbChannelsA : rgbChannelsB;
   const activeDims = activeSide === "A" ? dimensionsA : dimensionsB;
-  const activeValue =
-    activePixels && activeDims && activeCursor.x >= 0 && activeCursor.y >= 0
-      ? (activePixels[activeCursor.y * activeDims.width + activeCursor.x] ?? null)
-      : null;
+  const activeRgb = useMemo(() => {
+    if (!activeRgbChannels || !activeDims || activeCursor.x < 0 || activeCursor.y < 0) return null;
+    const idx = activeCursor.y * activeDims.width + activeCursor.x;
+    return {
+      r: activeRgbChannels.r[idx] ?? 0,
+      g: activeRgbChannels.g[idx] ?? 0,
+      b: activeRgbChannels.b[idx] ?? 0,
+    };
+  }, [activeCursor.x, activeCursor.y, activeDims, activeRgbChannels]);
+  const activeValue = useMemo(() => {
+    if (!activeDims || activeCursor.x < 0 || activeCursor.y < 0) return null;
+    const idx = activeCursor.y * activeDims.width + activeCursor.x;
+    if (activeRgbChannels) {
+      const r = activeRgbChannels.r[idx];
+      const g = activeRgbChannels.g[idx];
+      const b = activeRgbChannels.b[idx];
+      return r * 0.2126 + g * 0.7152 + b * 0.0722;
+    }
+    return activePixels ? (activePixels[idx] ?? null) : null;
+  }, [activeCursor.x, activeCursor.y, activeDims, activePixels, activeRgbChannels]);
 
   const handleCanvasTransformChange = useCallback(
     (side: "A" | "B", transform: CanvasTransform) => {
@@ -1014,6 +1124,7 @@ export default function CompareScreen() {
           x={activeCursor.x}
           y={activeCursor.y}
           value={activeValue}
+          rgb={activeRgb}
           visible={showPixelInfo && (activeSide === "A" ? !!fileA : !!fileB)}
         />
       </View>

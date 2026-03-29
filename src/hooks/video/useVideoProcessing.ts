@@ -52,6 +52,11 @@ interface EnqueueProcessingResult {
   errorMessage?: string;
 }
 
+interface EnqueueCompatibilityResult extends EnqueueProcessingResult {
+  request: VideoProcessingRequest;
+  reused: boolean;
+}
+
 function parseEngineError(error: unknown): { message: string; code?: string } {
   if (error instanceof Error) {
     const code = /^(?:ffmpeg_|encoder_|video_processing_)[a-z0-9_.-]+$/i.test(error.message)
@@ -64,6 +69,35 @@ function parseEngineError(error: unknown): { message: string; code?: string } {
   }
   return {
     message: "video_processing_failed",
+  };
+}
+
+function stripKnownExtension(filename: string): string {
+  return filename.replace(/\.[^/.]+$/, "");
+}
+
+function buildCompatibilityTranscodeRequest(source: FitsMetadata): VideoProcessingRequest {
+  const base = stripKnownExtension(source.filename).trim() || source.filename.trim() || "media";
+  const safeBase = base.replace(/\s+/g, "_");
+  return {
+    sourceId: source.id,
+    sourceFilename: source.filename,
+    inputUri: source.filepath,
+    operation: "transcode",
+    profile: "compatibility",
+    sourceDurationMs: source.durationMs,
+    outputFilename: `${safeBase}_compat`,
+    transcode: {
+      videoCodec: "h264",
+      audioCodec: "aac",
+      // Keep a reasonable default so disk estimation is possible.
+      targetBitrateKbps:
+        typeof source.bitrateKbps === "number" &&
+        Number.isFinite(source.bitrateKbps) &&
+        source.bitrateKbps > 0
+          ? Math.max(800, Math.min(12000, Math.round(source.bitrateKbps)))
+          : 4000,
+    },
   };
 }
 
@@ -90,6 +124,23 @@ export function useVideoProcessing() {
   const [isEngineAvailable, setIsEngineAvailable] = useState(false);
   const [engineCapabilities, setEngineCapabilities] = useState<VideoProcessingCapabilities | null>(
     null,
+  );
+
+  const checkDiskSpaceForTask = useCallback(
+    async (request: VideoProcessingRequest): Promise<string | null> => {
+      const est = estimateOutputSizeBytes(
+        request.sourceDurationMs,
+        request.compress?.targetBitrateKbps ?? request.transcode?.targetBitrateKbps,
+      );
+      if (!est || est <= 0) return null;
+      const free = await getFreeDiskBytes();
+      if (free === null) return null;
+      if (free < est * 2) {
+        return "insufficient_disk_space";
+      }
+      return null;
+    },
+    [],
   );
 
   useEffect(() => {
@@ -389,21 +440,27 @@ export function useVideoProcessing() {
     [markCancelled],
   );
 
-  const checkDiskSpaceForTask = useCallback(
-    async (request: VideoProcessingRequest): Promise<string | null> => {
-      const est = estimateOutputSizeBytes(
-        request.sourceDurationMs,
-        request.compress?.targetBitrateKbps ?? request.transcode?.targetBitrateKbps,
+  const enqueueCompatibilityTranscode = useCallback(
+    async (source: FitsMetadata): Promise<EnqueueCompatibilityResult> => {
+      const request = buildCompatibilityTranscodeRequest(source);
+      const existing = tasks.find(
+        (task) =>
+          task.request.sourceId === source.id &&
+          task.request.operation === "transcode" &&
+          task.request.profile === "compatibility" &&
+          (task.status === "pending" || task.status === "running"),
       );
-      if (!est || est <= 0) return null;
-      const free = await getFreeDiskBytes();
-      if (free === null) return null;
-      if (free < est * 2) {
-        return "insufficient_disk_space";
+      if (existing) {
+        return { taskId: existing.id, request, reused: true };
       }
-      return null;
+      const spaceError = await checkDiskSpaceForTask(request);
+      if (spaceError) {
+        return { taskId: null, errorCode: spaceError, request, reused: false };
+      }
+      const result = enqueueProcessingTask(request);
+      return { ...result, request, reused: false };
     },
-    [],
+    [checkDiskSpaceForTask, enqueueProcessingTask, tasks],
   );
 
   return {
@@ -411,6 +468,7 @@ export function useVideoProcessing() {
     isEngineAvailable,
     engineCapabilities,
     enqueueProcessingTask,
+    enqueueCompatibilityTranscode,
     checkDiskSpaceForTask,
     retryTask,
     removeTask,
