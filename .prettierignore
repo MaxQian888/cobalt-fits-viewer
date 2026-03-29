@@ -11,5 +11,6 @@ openspec/specs/**
 !openspec/changes/improve-onboarding-guide/**
 android/build/
 android/**/build/
+src/uniwind-types.d.ts
 pnpm-lock.yaml
 *.tsbuildinfo
