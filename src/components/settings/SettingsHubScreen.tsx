@@ -230,7 +230,7 @@ export default function SettingsHubScreen() {
         </View>
 
         {searchQuery.trim() && filteredCategories.length === 0 && (
-          <View className="mt-4 items-center">
+          <View testID="e2e-state-settings__index-no-results" className="mt-4 items-center">
             <Ionicons name="search-outline" size={40} color={mutedColor} />
             <Text className="mt-2 text-sm text-muted">{t("common.noData")}</Text>
           </View>

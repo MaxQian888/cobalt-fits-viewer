@@ -8,7 +8,9 @@ const mockSkip = jest.fn();
 const mockSkipAll = jest.fn();
 
 let mockIsActive = false;
-let mockStepConfig: { titleKey: string; descKey: string; placement: string } | undefined;
+let mockStepConfig:
+  | { titleKey: string; descKey: string; placement: string; targetName: string }
+  | undefined;
 let mockCurrentStep = 0;
 let mockTotalSteps = 2;
 let mockIsLastStep = false;
@@ -94,10 +96,11 @@ describe("GuideTarget", () => {
       titleKey: "onboarding.tooltip.filesImportTitle",
       descKey: "onboarding.tooltip.filesImportDesc",
       placement: "bottom",
+      targetName: "files-import",
     };
 
     render(
-      <GuideTarget name="test" page="files" order={0}>
+      <GuideTarget name="files-import" page="files" order={0}>
         <Text>Target Element</Text>
       </GuideTarget>,
     );
@@ -117,10 +120,11 @@ describe("GuideTarget", () => {
       titleKey: "title",
       descKey: "desc",
       placement: "bottom",
+      targetName: "files-import",
     };
 
     render(
-      <GuideTarget name="test" page="files" order={0}>
+      <GuideTarget name="files-import" page="files" order={0}>
         <Text>Target</Text>
       </GuideTarget>,
     );
@@ -135,10 +139,11 @@ describe("GuideTarget", () => {
       titleKey: "title",
       descKey: "desc",
       placement: "bottom",
+      targetName: "files-import",
     };
 
     render(
-      <GuideTarget name="test" page="files" order={0}>
+      <GuideTarget name="files-import" page="files" order={0}>
         <Text>Target</Text>
       </GuideTarget>,
     );
@@ -153,10 +158,11 @@ describe("GuideTarget", () => {
       titleKey: "title",
       descKey: "desc",
       placement: "bottom",
+      targetName: "files-import",
     };
 
     render(
-      <GuideTarget name="test" page="files" order={0}>
+      <GuideTarget name="files-import" page="files" order={0}>
         <Text>Target</Text>
       </GuideTarget>,
     );
@@ -171,10 +177,11 @@ describe("GuideTarget", () => {
       titleKey: "title",
       descKey: "desc",
       placement: "bottom",
+      targetName: "files-import",
     };
 
     render(
-      <GuideTarget name="test" page="files" order={0}>
+      <GuideTarget name="files-import" page="files" order={0}>
         <Text>Target</Text>
       </GuideTarget>,
     );
@@ -183,16 +190,36 @@ describe("GuideTarget", () => {
     expect(mockNext).toHaveBeenCalledTimes(1);
   });
 
+  it("calls skip when skip-page button is pressed", () => {
+    mockIsActive = true;
+    mockStepConfig = {
+      titleKey: "title",
+      descKey: "desc",
+      placement: "bottom",
+      targetName: "files-import",
+    };
+
+    render(
+      <GuideTarget name="files-import" page="files" order={0}>
+        <Text>Target</Text>
+      </GuideTarget>,
+    );
+
+    fireEvent.press(screen.getByText("onboarding.tooltip.skipPage"));
+    expect(mockSkip).toHaveBeenCalledTimes(1);
+  });
+
   it("calls skipAll when skip button is pressed", () => {
     mockIsActive = true;
     mockStepConfig = {
       titleKey: "title",
       descKey: "desc",
       placement: "bottom",
+      targetName: "files-import",
     };
 
     render(
-      <GuideTarget name="test" page="files" order={0}>
+      <GuideTarget name="files-import" page="files" order={0}>
         <Text>Target</Text>
       </GuideTarget>,
     );
@@ -201,16 +228,36 @@ describe("GuideTarget", () => {
     expect(mockSkipAll).toHaveBeenCalledTimes(1);
   });
 
+  it("does not render Popover when GuideTarget name does not match step config targetName", () => {
+    mockIsActive = true;
+    mockStepConfig = {
+      titleKey: "title",
+      descKey: "desc",
+      placement: "bottom",
+      targetName: "files-import",
+    };
+
+    render(
+      <GuideTarget name="files-sort" page="files" order={0}>
+        <Text>Target Element</Text>
+      </GuideTarget>,
+    );
+
+    expect(screen.getByText("Target Element")).toBeTruthy();
+    expect(screen.queryByTestId("popover")).toBeNull();
+  });
+
   it("renders children inside Popover trigger when active", () => {
     mockIsActive = true;
     mockStepConfig = {
       titleKey: "title",
       descKey: "desc",
       placement: "bottom",
+      targetName: "files-import",
     };
 
     render(
-      <GuideTarget name="test" page="files" order={0}>
+      <GuideTarget name="files-import" page="files" order={0}>
         <Text>Target Element</Text>
       </GuideTarget>,
     );

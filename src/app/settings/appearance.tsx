@@ -158,6 +158,8 @@ export default function AppearanceSettingsScreen() {
   const setActivePreset = useSettingsStore((s) => s.setActivePreset);
   const setCustomThemeLinked = useSettingsStore((s) => s.setCustomThemeLinked);
   const setCustomThemeToken = useSettingsStore((s) => s.setCustomThemeToken);
+  const previewCustomThemeColors = useSettingsStore((s) => s.previewCustomThemeColors);
+  const rollbackThemePreview = useSettingsStore((s) => s.rollbackThemePreview);
   const resetStyle = useSettingsStore((s) => s.resetStyle);
   const radiusPreset = useSettingsStore((s) => s.radiusPreset);
   const setRadiusPreset = useSettingsStore((s) => s.setRadiusPreset);
@@ -198,10 +200,17 @@ export default function AppearanceSettingsScreen() {
   const lang = language === "zh" ? "zh" : "en";
   const { getFontFamily } = useFontFamily();
   const [customDraft, setCustomDraft] = useState(() => cloneDraft(customThemeColors));
+  const [livePreviewEnabled, setLivePreviewEnabled] = useState(false);
 
   useEffect(() => {
     setCustomDraft(cloneDraft(customThemeColors));
   }, [customThemeColors]);
+
+  // If the user leaves custom mode, ensure any live preview is stopped and rolled back.
+  useEffect(() => {
+    if (themeColorMode === "custom") return;
+    if (livePreviewEnabled) setLivePreviewEnabled(false);
+  }, [themeColorMode, livePreviewEnabled]);
 
   const themeLabel =
     theme === "dark"
@@ -240,7 +249,18 @@ export default function AppearanceSettingsScreen() {
     value: key,
   }));
 
-  const previewTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Live preview is runtime-only. When disabled (or when the screen unmounts),
+  // rollback to the persisted theme and cancel any pending debounce preview timer.
+  useEffect(() => {
+    if (!livePreviewEnabled) return;
+    return () => {
+      if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+      rollbackThemePreview();
+    };
+  }, [livePreviewEnabled, rollbackThemePreview]);
 
   const updateCustomDraft = (
     mode: "light" | "dark",
@@ -259,6 +279,7 @@ export default function AppearanceSettingsScreen() {
   const previewCustomToken = useCallback(
     (mode: "light" | "dark", token: ThemeEditableToken | ThemeAdvancedToken, rawValue: string) => {
       updateCustomDraft(mode, token, rawValue);
+      if (!livePreviewEnabled) return;
       if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
       previewTimerRef.current = setTimeout(() => {
         const normalized = normalizeHexColor(rawValue);
@@ -271,10 +292,10 @@ export default function AppearanceSettingsScreen() {
         (tempColors[mode] as unknown as Record<string, string>)[token] = normalized ?? "";
         if (tempColors.linked)
           (tempColors.dark as unknown as Record<string, string>)[token] = normalized ?? "";
-        // Color preview is no longer applied at runtime (using HeroUI defaults)
+        previewCustomThemeColors(tempColors);
       }, 300);
     },
-    [customThemeColors],
+    [customThemeColors, livePreviewEnabled, previewCustomThemeColors],
   );
 
   useEffect(() => {
@@ -346,6 +367,7 @@ export default function AppearanceSettingsScreen() {
           {/* Input row */}
           <View className="mb-2.5 flex-row items-center gap-2">
             <Input
+              testID={`e2e-input-settings__appearance-custom-${mode}-${token}`}
               className="flex-1"
               placeholder={isOptional ? "#111827 / (auto)" : "#4F6BED"}
               value={value}
@@ -837,6 +859,27 @@ export default function AppearanceSettingsScreen() {
               </Card.Body>
             </Card>
 
+            {/* Live preview toggle (runtime only; does not persist until confirmed) */}
+            <Card variant="secondary" className="mb-3">
+              <Card.Body className="px-4 py-3">
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1">
+                    <Text className="text-sm font-medium text-foreground">
+                      {t("settings.customThemeLivePreview")}
+                    </Text>
+                    <Text className="mt-0.5 text-[11px] text-muted">
+                      {t("settings.customThemeLivePreviewHint")}
+                    </Text>
+                  </View>
+                  <Switch
+                    testID="e2e-toggle-settings__appearance-live-preview"
+                    isSelected={livePreviewEnabled}
+                    onSelectedChange={setLivePreviewEnabled}
+                  />
+                </View>
+              </Card.Body>
+            </Card>
+
             {/* Light / Dark editors */}
             {(["light", "dark"] as const)
               .filter((mode) => mode === "light" || !customThemeColors.linked)
@@ -1105,6 +1148,14 @@ export default function AppearanceSettingsScreen() {
                 <Button size="sm" variant="ghost">
                   <Button.Label>Ghost</Button.Label>
                 </Button>
+                <Button
+                  testID="e2e-preview-settings__appearance-disabled-button"
+                  size="sm"
+                  variant="secondary"
+                  isDisabled
+                >
+                  <Button.Label>Disabled</Button.Label>
+                </Button>
               </View>
               <View className="flex-row flex-wrap gap-2">
                 <Chip size="sm" variant="primary" color="accent">
@@ -1126,6 +1177,12 @@ export default function AppearanceSettingsScreen() {
               <View className="flex-row items-center gap-3">
                 <Input placeholder="Input preview" className="flex-1" />
                 <Switch isSelected onSelectedChange={() => {}} />
+                <Switch
+                  testID="e2e-preview-settings__appearance-disabled-switch"
+                  isSelected
+                  onSelectedChange={() => {}}
+                  isDisabled
+                />
               </View>
               <Text className="text-sm text-foreground">
                 {themeColorModeLabel}

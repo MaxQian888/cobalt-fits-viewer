@@ -1,7 +1,18 @@
-import { View, Text } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Text, View } from "react-native";
 import { Button, Spinner, useThemeColor } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useI18n } from "../../i18n/useI18n";
+import { clampPercentInt } from "../../lib/utils/progress";
+import { useReducedMotion } from "../../hooks/common/useReducedMotion";
+import { AnimatedProgressBar } from "./AnimatedProgressBar";
 
 interface LoadingOverlayProps {
   message?: string;
@@ -17,6 +28,9 @@ interface LoadingOverlayProps {
   onCancel?: () => void;
 }
 
+const ENTER_DURATION_MS = 180;
+const EXIT_DURATION_MS = 160;
+
 export function LoadingOverlay({
   message,
   visible = true,
@@ -31,26 +45,83 @@ export function LoadingOverlay({
   onCancel,
 }: LoadingOverlayProps) {
   const { t } = useI18n();
+  const reducedMotion = useReducedMotion();
   const dangerColor = useThemeColor("danger");
-  if (!visible) return null;
+  const successColor = useThemeColor("success");
+
+  const clampedPercent = percent == null ? undefined : clampPercentInt(percent);
+
+  const [isMounted, setIsMounted] = useState(visible);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+
+  const overlayOpacity = useSharedValue(visible ? 1 : 0);
+  const cardScale = useSharedValue(visible ? 1 : 0.96);
+
+  useEffect(() => {
+    const enterDuration = reducedMotion ? 0 : ENTER_DURATION_MS;
+    const exitDuration = reducedMotion ? 0 : EXIT_DURATION_MS;
+
+    if (visible) {
+      setIsMounted(true);
+      overlayOpacity.value = withTiming(1, {
+        duration: enterDuration,
+        easing: Easing.out(Easing.cubic),
+      });
+      cardScale.value = reducedMotion
+        ? 1
+        : withTiming(1, { duration: enterDuration, easing: Easing.out(Easing.cubic) });
+      return;
+    }
+
+    overlayOpacity.value = withTiming(
+      0,
+      { duration: exitDuration, easing: Easing.in(Easing.cubic) },
+      (finished) => {
+        if (!finished) return;
+        runOnJS(() => {
+          if (!visibleRef.current) setIsMounted(false);
+        })();
+      },
+    );
+    cardScale.value = reducedMotion
+      ? 1
+      : withTiming(0.98, { duration: exitDuration, easing: Easing.in(Easing.cubic) });
+  }, [visible, reducedMotion, overlayOpacity, cardScale]);
+
+  const overlayStyle = useAnimatedStyle(() => ({
+    opacity: overlayOpacity.value,
+  }));
+
+  const cardStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: cardScale.value }],
+  }));
+
+  if (!visible && !isMounted) return null;
 
   return (
-    <View className="absolute inset-0 z-50 items-center justify-center bg-black/60">
-      <View className="w-72 items-center rounded-2xl bg-surface-secondary p-6">
+    <Animated.View
+      className="absolute inset-0 z-50 items-center justify-center bg-black/60"
+      style={overlayStyle}
+      pointerEvents={visible ? "auto" : "none"}
+    >
+      <Animated.View
+        className="w-72 items-center rounded-2xl bg-surface-secondary p-6"
+        style={cardStyle}
+      >
         <Spinner size="lg" color="success" />
         <Text className="mt-3 text-sm font-semibold text-foreground">
           {message ?? t("common.loading")}
         </Text>
 
-        {percent != null && percent > 0 && (
+        {clampedPercent != null && (
           <View className="mt-3 w-full">
-            <View className="h-2 w-full rounded-full bg-muted/20">
-              <View
-                className="h-2 rounded-full bg-success"
-                style={{ width: `${Math.min(percent, 100)}%` }}
-              />
-            </View>
-            <Text className="mt-1 text-center text-xs text-muted">{percent}%</Text>
+            <AnimatedProgressBar
+              progress={clampedPercent}
+              color={successColor}
+              className="h-2 w-full overflow-hidden rounded-full bg-muted/20"
+            />
+            <Text className="mt-1 text-center text-xs text-muted">{clampedPercent}%</Text>
           </View>
         )}
 
@@ -99,7 +170,7 @@ export function LoadingOverlay({
             <Button.Label className="text-danger">{t("files.cancelImport")}</Button.Label>
           </Button>
         )}
-      </View>
-    </View>
+      </Animated.View>
+    </Animated.View>
   );
 }

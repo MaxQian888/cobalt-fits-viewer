@@ -276,21 +276,17 @@ export default function ObservationSettingsScreen() {
             isSelected={calendarSyncEnabled}
             onSelectedChange={setCalendarSyncEnabled}
           />
-          {calendarSyncEnabled && (
-            <>
-              <Separator />
-              <SettingsRow
-                icon="notifications-outline"
-                label={t("settings.defaultReminder")}
-                value={
-                  defaultReminderMinutes === 0
-                    ? t("sessions.noReminder")
-                    : formatMinutes(defaultReminderMinutes)
-                }
-                onPress={() => openPicker("reminder")}
-              />
-            </>
-          )}
+          <Separator />
+          <SettingsRow
+            icon="notifications-outline"
+            label={t("settings.defaultReminder")}
+            value={
+              defaultReminderMinutes === 0
+                ? t("sessions.noReminder")
+                : formatMinutes(defaultReminderMinutes)
+            }
+            onPress={() => openPicker("reminder")}
+          />
         </SettingsSection>
 
         {/* Timeline Grouping */}

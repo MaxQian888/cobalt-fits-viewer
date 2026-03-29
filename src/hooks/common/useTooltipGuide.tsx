@@ -15,6 +15,7 @@ import {
 } from "react";
 import { usePathname } from "expo-router";
 import { useOnboardingStore } from "../../stores/app/useOnboardingStore";
+import { isE2EMode } from "../../e2e/env";
 import {
   getPageStepCount,
   getStepConfig,
@@ -54,6 +55,7 @@ function pathnameToGuidePage(pathname: string): string | null {
 
 export function TooltipGuideProvider({ children }: PropsWithChildren) {
   const pathname = usePathname();
+  const e2eMode = isE2EMode();
 
   const hasCompletedOnboarding = useOnboardingStore((s) => s.hasCompletedOnboarding);
   const hasCompletedTooltipGuide = useOnboardingStore((s) => s.hasCompletedTooltipGuide);
@@ -65,7 +67,7 @@ export function TooltipGuideProvider({ children }: PropsWithChildren) {
   const completeGuidePage = useOnboardingStore((s) => s.completeGuidePage);
   const completeTooltipGuide = useOnboardingStore((s) => s.completeTooltipGuide);
 
-  const guideEnabled = hasCompletedOnboarding && !hasCompletedTooltipGuide;
+  const guideEnabled = !e2eMode && hasCompletedOnboarding && !hasCompletedTooltipGuide;
   const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auto-activate guide for current tab page
@@ -133,7 +135,21 @@ export function TooltipGuideProvider({ children }: PropsWithChildren) {
     if (!activeGuidePage) return;
     completeGuidePage(activeGuidePage);
     setActiveGuidePage(null);
-  }, [activeGuidePage, completeGuidePage, setActiveGuidePage]);
+
+    // If this was the last remaining incomplete page, complete the whole guide.
+    const remaining = GUIDE_PAGES.filter(
+      (p) => p !== activeGuidePage && !completedGuidePages.includes(p),
+    );
+    if (remaining.length === 0) {
+      completeTooltipGuide();
+    }
+  }, [
+    activeGuidePage,
+    completeGuidePage,
+    setActiveGuidePage,
+    completedGuidePages,
+    completeTooltipGuide,
+  ]);
 
   const skipAll = useCallback(() => {
     completeTooltipGuide();

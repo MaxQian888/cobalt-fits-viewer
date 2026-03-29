@@ -12,11 +12,7 @@ jest.mock("../../../i18n/useI18n", () => ({
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => ({
-    contentPaddingTop: 0,
-    horizontalPadding: 16,
-    isLandscapeTablet: false,
-  }),
+  useResponsiveLayout: () => require("../../../app/settings/testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -34,6 +30,10 @@ jest.mock("../../../hooks/common/useHapticFeedback", () => ({
 describe("SettingsHubScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    require("../../../app/settings/testUtils").resetMockResponsiveLayout();
+    require("../../../app/settings/testUtils").setMockResponsiveLayout({
+      horizontalPadding: 16,
+    });
   });
 
   it("renders screen container with testID", () => {
@@ -89,6 +89,19 @@ describe("SettingsHubScreen", () => {
     const searchInput = screen.getByTestId("e2e-action-settings__index-search");
     fireEvent.changeText(searchInput, "xyznonexistent");
 
+    expect(screen.getByTestId("e2e-state-settings__index-no-results")).toBeTruthy();
     expect(screen.getByText("common.noData")).toBeTruthy();
+  });
+
+  it("uses landscape tablet card layout when isLandscapeTablet is true", () => {
+    require("../../../app/settings/testUtils").setMockResponsiveLayout({
+      isLandscapeTablet: true,
+    });
+
+    render(<SettingsHubScreen />);
+
+    const treeJson = JSON.stringify(screen.toJSON());
+    expect(treeJson).toContain('"width":"48.5%"');
+    expect(treeJson).toContain('"marginBottom":12');
   });
 });

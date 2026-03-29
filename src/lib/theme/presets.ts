@@ -379,10 +379,48 @@ export const CUSTOM_THEME_TEMPLATES: Record<
 
 export const CUSTOM_THEME_TEMPLATE_KEYS = Object.keys(CUSTOM_THEME_TEMPLATES);
 
+// ─── Shadow 常量 ─────────────────────────────────────────────
+
+// Keep these in sync with HeroUI Native defaults (node_modules/heroui-native/src/styles/variables.css).
+const LIGHT_SURFACE_SHADOW =
+  "0 2px 4px 0 rgba(0,0,0,0.04), 0 1px 2px 0 rgba(0,0,0,0.06), 0 0 1px 0 rgba(0,0,0,0.06)";
+const LIGHT_OVERLAY_SHADOW =
+  "0 2px 8px 0 rgba(0,0,0,0.02), 0 -6px 12px 0 rgba(0,0,0,0.01), 0 14px 28px 0 rgba(0,0,0,0.03)";
+const DARK_SURFACE_SHADOW = "0 0 0 0 transparent inset";
+const DARK_OVERLAY_SHADOW = "0 0 1px 0 rgba(255,255,255,0.2) inset";
+const DARK_FIELD_SHADOW = "0 0 0 0 transparent inset";
+
 // ─── 基线变量 ───────────────────────────────────────────────
 
 export const BASE_THEME_VARIABLES: { light: ThemeVariableMap; dark: ThemeVariableMap } = {
   light: {
+    // Base colors and derived tokens (for clearing runtime overrides when leaving custom mode)
+    "--background": "#F5F5F5",
+    "--foreground": "#18181B",
+    "--surface": "#FFFFFF",
+    "--surface-foreground": "#18181B",
+    "--surface-secondary": "#EFEFF0",
+    "--surface-secondary-foreground": "#18181B",
+    "--surface-tertiary": "#EAEAEB",
+    "--surface-tertiary-foreground": "#18181B",
+    "--overlay": "#FFFFFF",
+    "--overlay-foreground": "#18181B",
+    "--muted": "#71717A",
+    "--default": "#EBEBEC",
+    "--default-foreground": "#18181B",
+    "--segment": "#FFFFFF",
+    "--segment-foreground": "#18181B",
+    "--border": "#DEDEE0",
+    "--separator": "#AAAAAD",
+    "--link": "#18181B",
+    "--field-background": "#FFFFFF",
+    "--field-foreground": "#18181B",
+    "--field-placeholder": "#71717A",
+    "--field-border": "transparent",
+    "--surface-shadow": LIGHT_SURFACE_SHADOW,
+    "--overlay-shadow": LIGHT_OVERLAY_SHADOW,
+    "--field-shadow": LIGHT_SURFACE_SHADOW,
+
     "--accent": "#6A3DFF",
     "--accent-foreground": "#FFFFFF",
     "--success": "#77FFBD",
@@ -393,6 +431,33 @@ export const BASE_THEME_VARIABLES: { light: ThemeVariableMap; dark: ThemeVariabl
     "--danger-foreground": "#373239",
   },
   dark: {
+    // Base colors and derived tokens (for clearing runtime overrides when leaving custom mode)
+    "--background": "#060607",
+    "--foreground": "#FCFCFC",
+    "--surface": "#18181B",
+    "--surface-foreground": "#FCFCFC",
+    "--surface-secondary": "#232325",
+    "--surface-secondary-foreground": "#FCFCFC",
+    "--surface-tertiary": "#262728",
+    "--surface-tertiary-foreground": "#FCFCFC",
+    "--overlay": "#18181B",
+    "--overlay-foreground": "#FCFCFC",
+    "--muted": "#9F9FA9",
+    "--default": "#27272A",
+    "--default-foreground": "#FCFCFC",
+    "--segment": "#46464C",
+    "--segment-foreground": "#FCFCFC",
+    "--border": "#28282C",
+    "--separator": "#47474B",
+    "--link": "#FCFCFC",
+    "--field-background": "#18181B",
+    "--field-foreground": "#FCFCFC",
+    "--field-placeholder": "#9F9FA9",
+    "--field-border": "transparent",
+    "--surface-shadow": DARK_SURFACE_SHADOW,
+    "--overlay-shadow": DARK_OVERLAY_SHADOW,
+    "--field-shadow": DARK_FIELD_SHADOW,
+
     "--accent": "#761AFF",
     "--accent-foreground": "#FFFFFF",
     "--success": "#87FFDD",
@@ -511,16 +576,6 @@ export function normalizeHexColor(value: unknown): string | null {
   const normalized = value.trim().toUpperCase();
   return HEX_COLOR_REGEX.test(normalized) ? normalized : null;
 }
-
-// ─── Shadow 常量 ─────────────────────────────────────────────
-
-const LIGHT_SURFACE_SHADOW =
-  "0 2px 4px 0 rgba(0,0,0,0.04), 0 1px 2px 0 rgba(0,0,0,0.06), 0 0 1px 0 rgba(0,0,0,0.06)";
-const LIGHT_OVERLAY_SHADOW =
-  "0 2px 8px 0 rgba(0,0,0,0.02), 0 -6px 12px 0 rgba(0,0,0,0.01), 0 14px 28px 0 rgba(0,0,0,0.03)";
-const DARK_SURFACE_SHADOW = "0 0 0 0 transparent inset";
-const DARK_OVERLAY_SHADOW = "0 0 1px 0 rgba(255,255,255,0.2) inset";
-const DARK_FIELD_SHADOW = "0 0 0 0 transparent inset";
 
 function buildBaseThemeVariables(
   tokens: ThemeCustomTokenSet,
@@ -679,6 +734,13 @@ export function getThemeVariables(
     light = mergeThemeVariables(light, customVars.light);
     dark = mergeThemeVariables(dark, customVars.dark);
   }
+
+  // Ensure derived/fallback tokens are always present to prevent runtime overrides
+  // from "sticking" when switching away from custom mode.
+  if (!light["--focus"] && light["--accent"]) light["--focus"] = light["--accent"];
+  if (!dark["--focus"] && dark["--accent"]) dark["--focus"] = dark["--accent"];
+  if (light["--foreground"]) light["--link"] = light["--foreground"];
+  if (dark["--foreground"]) dark["--link"] = dark["--foreground"];
 
   return { light, dark };
 }

@@ -4,16 +4,19 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { Platform } from "react-native";
 import { Uniwind } from "uniwind";
 import { zustandAsyncStorage } from "../../lib/storage";
 import { setI18nLocale } from "../../i18n";
 import type {
   StretchType,
+  StretchParams,
   ColormapType,
   ExportFormat,
   FrameClassificationConfig,
   ProcessingAlgorithmProfile,
 } from "../../lib/fits/types";
+import { DEFAULT_STRETCH_PARAMS } from "../../lib/fits/types";
 import type { LogLevel } from "../../lib/logger";
 import {
   DEFAULT_FRAME_CLASSIFICATION_CONFIG,
@@ -23,6 +26,7 @@ import {
 import {
   ACCENT_PRESETS,
   BORDER_WIDTH_PRESETS,
+  DISABLED_OPACITY_PRESETS,
   DEFAULT_CUSTOM_THEME_COLORS,
   RADIUS_PRESETS,
   STYLE_PRESETS,
@@ -61,6 +65,7 @@ export type SettingsSection =
 export interface SettingsStoreState {
   // 查看器默认设置
   defaultStretch: StretchType;
+  defaultStretchParams: StretchParams;
   defaultColormap: ColormapType;
 
   // 相册设置
@@ -203,6 +208,11 @@ export interface SettingsStoreState {
   fileListStyle: "grid" | "list" | "compact" | "folder";
   fileListGridColumns: 2 | 3 | 4;
 
+  // 文件夹/ZIP 导入默认选项
+  importDestinationMode: "root" | "existing" | "new";
+  importDestinationGroupId: string | null;
+  importPreserveStructure: boolean;
+
   // 转换器默认设置
   defaultConverterFormat: ExportFormat;
   defaultConverterQuality: number;
@@ -271,6 +281,7 @@ export interface SettingsStoreState {
 
   // Actions
   setDefaultStretch: (stretch: StretchType) => void;
+  setDefaultStretchParams: (params: Partial<StretchParams>) => void;
   setDefaultColormap: (colormap: ColormapType) => void;
   setDefaultGridColumns: (cols: 2 | 3 | 4) => void;
   setThumbnailQuality: (quality: number) => void;
@@ -306,6 +317,8 @@ export interface SettingsStoreState {
     value: string,
     mode?: "light" | "dark",
   ) => void;
+  previewCustomThemeColors: (colors: ThemeCustomColors) => void;
+  rollbackThemePreview: () => void;
   resetStyle: () => void;
   setRadiusPreset: (key: RadiusPresetKey) => void;
   setBorderWidthPreset: (key: BorderWidthPresetKey) => void;
@@ -395,6 +408,9 @@ export interface SettingsStoreState {
   setThumbnailShowExposure: (v: boolean) => void;
   setFileListStyle: (style: "grid" | "list" | "compact" | "folder") => void;
   setFileListGridColumns: (cols: 2 | 3 | 4) => void;
+  setImportDestinationMode: (mode: "root" | "existing" | "new") => void;
+  setImportDestinationGroupId: (groupId: string | null) => void;
+  setImportPreserveStructure: (value: boolean) => void;
   setDefaultConverterFormat: (fmt: ExportFormat) => void;
   setDefaultConverterQuality: (q: number) => void;
   setBatchNamingRule: (rule: "original" | "prefix" | "suffix" | "sequence") => void;
@@ -458,15 +474,16 @@ function syncThemeToRuntime(
   const bwValue = BORDER_WIDTH_PRESETS[extras.borderWidthPreset ?? "thin"]?.value ?? "1px";
   const fbwValue = BORDER_WIDTH_PRESETS[extras.fieldBorderWidthPreset ?? "none"]?.value ?? "0px";
 
-  // NOTE: --opacity-disabled is intentionally NOT overridden here.
-  // Uniwind.updateCSSVariables passes string values ("0.5") directly to
-  // React Native's opacity style prop without converting to number, which
-  // crashes Android Fabric ("java.lang.String cannot be cast to java.lang.Double").
-  // HeroUI's CSS-defined --opacity-disabled: 0.5 (in variables.css) works
-  // because Uniwind's CSS parser correctly treats it as a numeric literal.
   const layoutVars = expandLayoutVariables(radiusValue, bwValue, fbwValue);
   Uniwind.updateCSSVariables("light", layoutVars);
   Uniwind.updateCSSVariables("dark", layoutVars);
+
+  // Unitless variable: MUST be number on native (Fabric crash otherwise), MUST be string on web (avoid px suffix).
+  const opacityRaw =
+    DISABLED_OPACITY_PRESETS[extras.disabledOpacityPreset ?? "default"]?.value ?? "0.5";
+  const opacityValue = Platform.OS === "web" ? opacityRaw : Number(opacityRaw);
+  Uniwind.updateCSSVariables("light", { "--opacity-disabled": opacityValue });
+  Uniwind.updateCSSVariables("dark", { "--opacity-disabled": opacityValue });
 
   const fontVars = getFontCSSVariables(fontFamily);
   if (Object.keys(fontVars).length > 0) {
@@ -507,6 +524,7 @@ export type SettingsDataState = Omit<SettingsStoreState, SettingsActionKeys>;
 const SECTION_KEYS: Record<SettingsSection, Array<keyof SettingsDataState>> = {
   viewer: [
     "defaultStretch",
+    "defaultStretchParams",
     "defaultColormap",
     "defaultShowGrid",
     "defaultShowCrosshair",
@@ -546,6 +564,9 @@ const SECTION_KEYS: Record<SettingsSection, Array<keyof SettingsDataState>> = {
     "thumbnailShowExposure",
     "fileListStyle",
     "fileListGridColumns",
+    "importDestinationMode",
+    "importDestinationGroupId",
+    "importPreserveStructure",
   ],
   stacking: [
     "defaultStackMethod",
@@ -646,6 +667,7 @@ const SECTION_KEYS: Record<SettingsSection, Array<keyof SettingsDataState>> = {
 
 const DEFAULT_SETTINGS: SettingsDataState = {
   defaultStretch: "asinh",
+  defaultStretchParams: { ...DEFAULT_STRETCH_PARAMS },
   defaultColormap: "grayscale",
   defaultGridColumns: 3,
   thumbnailQuality: 80,
@@ -741,6 +763,9 @@ const DEFAULT_SETTINGS: SettingsDataState = {
   thumbnailShowExposure: false,
   fileListStyle: "grid",
   fileListGridColumns: 3,
+  importDestinationMode: "new",
+  importDestinationGroupId: null,
+  importPreserveStructure: true,
   defaultConverterFormat: "png",
   defaultConverterQuality: 90,
   batchNamingRule: "original",
@@ -990,6 +1015,49 @@ function sanitizeSettingsPatch(
     (sanitized as Record<string, unknown>)[rule.key] = rule.integer ? Math.round(safe) : safe;
   }
 
+  // Structured: stretch params (must merge with current defaults and clamp ranges).
+  if (sanitized.defaultStretchParams !== undefined) {
+    const raw = sanitized.defaultStretchParams;
+    const currentParams = current.defaultStretchParams ?? DEFAULT_STRETCH_PARAMS;
+    const next: StretchParams = { ...currentParams };
+
+    if (raw && typeof raw === "object") {
+      const obj = raw as Record<string, unknown>;
+      const asinh = toFiniteNumber(obj.asinhSoftening);
+      const power = toFiniteNumber(obj.powerExponent);
+      const pLow = toFiniteNumber(obj.percentileLow);
+      const pHigh = toFiniteNumber(obj.percentileHigh);
+      const zc = toFiniteNumber(obj.zscaleContrast);
+
+      if (asinh !== undefined) next.asinhSoftening = clamp(asinh, 1, 100);
+      if (power !== undefined) next.powerExponent = clamp(power, 0.01, 10);
+      if (pLow !== undefined) next.percentileLow = clamp(pLow, 0, 100);
+      if (pHigh !== undefined) next.percentileHigh = clamp(pHigh, 0, 100);
+      if (zc !== undefined) next.zscaleContrast = clamp(zc, 0.01, 10);
+
+      // Enforce strict ordering for percentiles using effective values.
+      let low = next.percentileLow ?? DEFAULT_STRETCH_PARAMS.percentileLow;
+      let high = next.percentileHigh ?? DEFAULT_STRETCH_PARAMS.percentileHigh;
+      low = clamp(low, 0, 100);
+      high = clamp(high, 0, 100);
+      if (low >= high) {
+        low = Math.min(low, 99);
+        high = Math.max(Math.min(100, high), low + 1);
+        if (high > 100) {
+          high = 100;
+          low = Math.min(99, high - 1);
+        }
+      }
+      next.percentileLow = low;
+      next.percentileHigh = high;
+
+      sanitized.defaultStretchParams = next;
+    } else {
+      // Invalid patch; ignore.
+      delete sanitized.defaultStretchParams;
+    }
+  }
+
   const enumRules: Partial<Record<keyof SettingsDataState, readonly (string | number)[]>> = {
     defaultGridColumns: [2, 3, 4],
     mapPreset: ["standard", "dark", "satellite", "terrain3d"],
@@ -1007,6 +1075,7 @@ function sanitizeSettingsPatch(
     stackingDetectConnectivity: [4, 8],
     fileListStyle: ["grid", "list", "compact", "folder"],
     fileListGridColumns: [2, 3, 4],
+    importDestinationMode: ["root", "existing", "new"],
     defaultExportFormat: ["png", "jpeg", "webp", "tiff", "bmp", "fits"],
     defaultConverterFormat: ["png", "jpeg", "tiff", "webp", "bmp", "fits", "xisf", "ser"],
     batchNamingRule: ["original", "prefix", "suffix", "sequence"],
@@ -1267,6 +1336,10 @@ export const useSettingsStore = create<SettingsStoreState>()(
       ...DEFAULT_SETTINGS,
 
       setDefaultStretch: (stretch) => set({ defaultStretch: stretch }),
+      setDefaultStretchParams: (params) =>
+        get().applySettingsPatch({
+          defaultStretchParams: { ...get().defaultStretchParams, ...params },
+        }),
       setDefaultColormap: (colormap) => set({ defaultColormap: colormap }),
       setDefaultGridColumns: (cols) => set({ defaultGridColumns: cols }),
       setThumbnailQuality: (quality) => get().applySettingsPatch({ thumbnailQuality: quality }),
@@ -1412,6 +1485,34 @@ export const useSettingsStore = create<SettingsStoreState>()(
           current.accentColor,
           current.activePreset,
           nextCustomTheme,
+          current.radiusPreset,
+          current.fontFamily,
+          pickThemeSyncExtras(current),
+        );
+      },
+
+      previewCustomThemeColors: (colors) => {
+        const current = get();
+        syncThemeToRuntime(
+          current.theme,
+          "custom",
+          current.accentColor,
+          current.activePreset,
+          colors,
+          current.radiusPreset,
+          current.fontFamily,
+          pickThemeSyncExtras(current),
+        );
+      },
+
+      rollbackThemePreview: () => {
+        const current = get();
+        syncThemeToRuntime(
+          current.theme,
+          current.themeColorMode,
+          current.accentColor,
+          current.activePreset,
+          current.customThemeColors,
           current.radiusPreset,
           current.fontFamily,
           pickThemeSyncExtras(current),
@@ -1629,6 +1730,9 @@ export const useSettingsStore = create<SettingsStoreState>()(
       setThumbnailShowExposure: (v) => set({ thumbnailShowExposure: v }),
       setFileListStyle: (style) => set({ fileListStyle: style }),
       setFileListGridColumns: (cols) => set({ fileListGridColumns: cols }),
+      setImportDestinationMode: (mode) => set({ importDestinationMode: mode }),
+      setImportDestinationGroupId: (groupId) => set({ importDestinationGroupId: groupId }),
+      setImportPreserveStructure: (value) => set({ importPreserveStructure: value }),
       setDefaultConverterFormat: (fmt) => set({ defaultConverterFormat: fmt }),
       setDefaultConverterQuality: (q) => get().applySettingsPatch({ defaultConverterQuality: q }),
       setBatchNamingRule: (rule) => set({ batchNamingRule: rule }),

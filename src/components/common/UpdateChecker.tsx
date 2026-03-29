@@ -190,6 +190,7 @@ export function UpdateChecker() {
 
         {/* Licenses */}
         <Button
+          testID="e2e-action-settings__about-open-licenses"
           variant="ghost"
           className="w-full justify-between px-0"
           onPress={() => router.push("/settings/licenses")}

@@ -23,15 +23,13 @@ interface GuideTargetProps {
   placement?: "top" | "bottom" | "left" | "right";
 }
 
-export function GuideTarget({ name: _name, page, order, children, placement }: GuideTargetProps) {
+export function GuideTarget({ name, page, order, children, placement }: GuideTargetProps) {
   const { t } = useI18n();
-  const { isActive, stepConfig, currentStep, totalSteps, isLastStep, next, skipAll } = useGuideStep(
-    page,
-    order,
-  );
+  const { isActive, stepConfig, currentStep, totalSteps, isLastStep, next, skip, skipAll } =
+    useGuideStep(page, order);
   const [accentColor] = useThemeColor(["success"]);
 
-  if (!isActive || !stepConfig) {
+  if (!isActive || !stepConfig || stepConfig.targetName !== name) {
     return <>{children}</>;
   }
 
@@ -67,6 +65,11 @@ export function GuideTarget({ name: _name, page, order, children, placement }: G
               {currentStep + 1} / {totalSteps}
             </Text>
             <View className="flex-row gap-2">
+              <Button variant="ghost" size="sm" onPress={skip}>
+                <Button.Label className="text-muted">
+                  {t("onboarding.tooltip.skipPage")}
+                </Button.Label>
+              </Button>
               <Button variant="ghost" size="sm" onPress={skipAll}>
                 <Button.Label className="text-muted">
                   {t("onboarding.tooltip.skipAll")}

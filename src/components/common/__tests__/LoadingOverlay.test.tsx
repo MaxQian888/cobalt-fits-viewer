@@ -2,6 +2,12 @@ import React from "react";
 import { render, screen } from "@testing-library/react-native";
 import { LoadingOverlay } from "../LoadingOverlay";
 
+let mockReducedMotionEnabled = false;
+
+jest.mock("../../../hooks/common/useReducedMotion", () => ({
+  useReducedMotion: () => mockReducedMotionEnabled,
+}));
+
 jest.mock("../../../i18n/useI18n", () => ({
   useI18n: () => ({
     t: (key: string, opts?: Record<string, string>) => {
@@ -27,6 +33,10 @@ jest.mock("../../../i18n/useI18n", () => ({
 }));
 
 describe("LoadingOverlay", () => {
+  beforeEach(() => {
+    mockReducedMotionEnabled = false;
+  });
+
   it("renders detailed progress and statistics when provided", () => {
     render(
       <LoadingOverlay
@@ -58,6 +68,29 @@ describe("LoadingOverlay", () => {
 
     expect(screen.queryByText("Imported: 1")).toBeNull();
     expect(screen.queryByText("Failed: 1")).toBeNull();
+  });
+
+  it("renders determinate progress at 0% without hiding the progress UI", () => {
+    render(<LoadingOverlay visible message="Importing..." percent={0} />);
+
+    expect(screen.getByText("Importing...")).toBeTruthy();
+    expect(screen.getByText("0%")).toBeTruthy();
+  });
+
+  it("clamps percent to 0-100 range", () => {
+    const { rerender } = render(<LoadingOverlay visible message="Importing..." percent={-10} />);
+    expect(screen.getByText("0%")).toBeTruthy();
+
+    rerender(<LoadingOverlay visible message="Importing..." percent={140} />);
+    expect(screen.getByText("100%")).toBeTruthy();
+  });
+
+  it("renders under reduced-motion mode", () => {
+    mockReducedMotionEnabled = true;
+    render(<LoadingOverlay visible message="Importing..." percent={10} />);
+
+    expect(screen.getByText("Importing...")).toBeTruthy();
+    expect(screen.getByText("10%")).toBeTruthy();
   });
 
   it("renders nothing when hidden", () => {

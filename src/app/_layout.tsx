@@ -1,8 +1,8 @@
 import "../global.css";
 import "../lib/polyfills/webCrypto";
 
-import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { Text, View } from "react-native";
+import { useEffect, useRef, useState, type PropsWithChildren } from "react";
+import { Text, View, StyleSheet } from "react-native";
 import { Stack } from "expo-router";
 import {
   DarkTheme,
@@ -37,6 +37,7 @@ import { useSessionStore } from "../stores/observation/useSessionStore";
 import { OnboardingScreen } from "../components/common/OnboardingScreen";
 import { TooltipGuideProvider } from "../hooks/common/useTooltipGuide";
 import { reconcileAllStores } from "../lib/targets/targetIntegrity";
+import { usePlanReminders } from "../hooks/sessions/usePlanReminders";
 import { bootstrapE2EFullScenario } from "../e2e/bootstrap";
 import { isE2EMode } from "../e2e/env";
 
@@ -95,38 +96,34 @@ function TargetIntegrityProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function PlanReminderProvider({ children }: { children: React.ReactNode }) {
+  usePlanReminders();
+  return <>{children}</>;
+}
+
 function OnboardingGate({ children }: PropsWithChildren) {
   const e2eMode = isE2EMode();
   const [hydrated, setHydrated] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  const hasCompletedOnboarding = useOnboardingStore((s) => s.hasCompletedOnboarding);
 
   // Wait for zustand persist (AsyncStorage) to finish hydrating
   useEffect(() => {
     if (e2eMode) {
-      setShowOnboarding(false);
       setHydrated(true);
       return;
     }
 
     const unsub = useOnboardingStore.persist.onFinishHydration(() => {
-      const completed = useOnboardingStore.getState().hasCompletedOnboarding;
-      setShowOnboarding(!completed);
       setHydrated(true);
     });
 
     // If already hydrated synchronously (e.g. in tests)
     if (useOnboardingStore.persist.hasHydrated()) {
-      const completed = useOnboardingStore.getState().hasCompletedOnboarding;
-      setShowOnboarding(!completed);
       setHydrated(true);
     }
 
     return unsub;
   }, [e2eMode]);
-
-  const handleComplete = useCallback(() => {
-    setShowOnboarding(false);
-  }, []);
 
   if (e2eMode) {
     return <>{children}</>;
@@ -137,11 +134,18 @@ function OnboardingGate({ children }: PropsWithChildren) {
     return null;
   }
 
-  if (showOnboarding) {
-    return <OnboardingScreen onComplete={handleComplete} />;
-  }
+  const showOnboarding = !hasCompletedOnboarding;
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      {showOnboarding ? (
+        <View style={[StyleSheet.absoluteFillObject, { zIndex: 1000 }]}>
+          <OnboardingScreen onComplete={() => {}} />
+        </View>
+      ) : null}
+    </>
+  );
 }
 
 const ORIENTATION_LOCK_MAP = {
@@ -324,30 +328,32 @@ export default function RootLayout() {
             <AutoSolveProvider>
               <AutoBackupProvider>
                 <TargetIntegrityProvider>
-                  <AnimatedSplashScreen>
-                    <OnboardingGate>
-                      <TooltipGuideProvider>
-                        <ThemedAppContainer>
-                          <StatusBar style={theme === "dark" ? "light" : "dark"} />
-                          <ThemedRootStack />
-                          {e2eMode ? (
-                            <Text
-                              testID="e2e-bootstrap-ready"
-                              style={{
-                                position: "absolute",
-                                width: 0,
-                                height: 0,
-                                opacity: 0,
-                              }}
-                            >
-                              ready
-                            </Text>
-                          ) : null}
-                          <UpdateBanner />
-                        </ThemedAppContainer>
-                      </TooltipGuideProvider>
-                    </OnboardingGate>
-                  </AnimatedSplashScreen>
+                  <PlanReminderProvider>
+                    <AnimatedSplashScreen>
+                      <OnboardingGate>
+                        <TooltipGuideProvider>
+                          <ThemedAppContainer>
+                            <StatusBar style={theme === "dark" ? "light" : "dark"} />
+                            <ThemedRootStack />
+                            {e2eMode ? (
+                              <Text
+                                testID="e2e-bootstrap-ready"
+                                style={{
+                                  position: "absolute",
+                                  width: 0,
+                                  height: 0,
+                                  opacity: 0,
+                                }}
+                              >
+                                ready
+                              </Text>
+                            ) : null}
+                            <UpdateBanner />
+                          </ThemedAppContainer>
+                        </TooltipGuideProvider>
+                      </OnboardingGate>
+                    </AnimatedSplashScreen>
+                  </PlanReminderProvider>
                 </TargetIntegrityProvider>
               </AutoBackupProvider>
             </AutoSolveProvider>
