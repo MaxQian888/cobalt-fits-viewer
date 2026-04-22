@@ -1,0 +1,110 @@
+site_name: Cobalt FITS Viewer
+site_description: Documentation for the cross-platform FITS file viewer and astronomical image processor
+site_author: ElementAstro
+repo_url: https://github.com/ElementAstro/cobalt-fits-viewer
+repo_name: ElementAstro/cobalt-fits-viewer
+copyright: Copyright &copy; ElementAstro
+
+docs_dir: llmdoc
+
+edit_uri: edit/master/llmdoc/
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/ElementAstro/cobalt-fits-viewer
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - tables
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+  - minify:
+      minify_html: true
+
+nav:
+  - Home: index.md
+  - Overview:
+      - overview/project-overview.md
+      - overview/core-viewing-overview.md
+      - overview/infrastructure-overview.md
+      - overview/processing-overview.md
+      - overview/utilities-overview.md
+  - Architecture:
+      - architecture/core-viewing-architecture.md
+      - architecture/infrastructure-architecture.md
+      - architecture/processing-architecture.md
+      - architecture/utilities-architecture.md
+      - architecture/app-routing.md
+      - architecture/fits-module.md
+      - architecture/viewer-module.md
+      - architecture/stacking-module.md
+      - architecture/gallery-albums.md
+      - architecture/target-management.md
+      - architecture/sessions-module.md
+      - architecture/astrometry-module.md
+  - How-To Guides:
+      - how-to/add-new-screen.md
+      - how-to/add-translation.md
+      - how-to/add-fits-feature.md
+      - how-to/view-fits-image.md
+      - how-to/manage-gallery.md
+      - how-to/convert-images.md
+      - how-to/setup-backup.md
+      - guides/stack-images.md
+      - guides/manage-observations.md
+  - Reference:
+      - reference/data-models.md
+      - reference/fits-data-models.md
+      - reference/observation-data-models.md
+      - reference/state-management.md
+      - reference/i18n-keys.md
+      - reference/export-formats.md
+      - reference/coding-conventions.md
+      - reference/git-conventions.md
+  - Development:
+      - development/improvements/app-heroui-optimization-plan.md
+      - development/improvements/onboarding-guide-plan.md
+      - development/improvements/sdk-56-video-thumbnail-migration-plan.md
+      - development/specs/album-gallery-hardening-design.md
+      - development/testing/e2e-maestro.md
+      - development/testing/landscape-adaptation-playbook.md

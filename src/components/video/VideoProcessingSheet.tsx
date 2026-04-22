@@ -31,18 +31,28 @@ import { formatFileSize } from "../../lib/utils/fileManager";
 type OperationOption = { value: VideoProcessingTag; label: string };
 type PresetOption = { value: "1080p" | "720p" | "custom"; label: string };
 
-const WATERMARK_POSITION_KEYS: Array<{ value: WatermarkPosition; fallback: string }> = [
-  { value: "top-left", fallback: "Top Left" },
-  { value: "top-right", fallback: "Top Right" },
-  { value: "bottom-left", fallback: "Bottom Left" },
-  { value: "bottom-right", fallback: "Bottom Right" },
-  { value: "center", fallback: "Center" },
-];
-
-const TARGET_PRESET_OPTIONS: PresetOption[] = [
-  { value: "1080p", label: "1080p" },
-  { value: "720p", label: "720p" },
-  { value: "custom", label: "Custom" },
+const WATERMARK_POSITION_KEYS: Array<{
+  value: WatermarkPosition;
+  labelKey: string;
+  fallback: string;
+}> = [
+  { value: "top-left", labelKey: "settings.videoWatermarkPositionTopLeft", fallback: "Top Left" },
+  {
+    value: "top-right",
+    labelKey: "settings.videoWatermarkPositionTopRight",
+    fallback: "Top Right",
+  },
+  {
+    value: "bottom-left",
+    labelKey: "settings.videoWatermarkPositionBottomLeft",
+    fallback: "Bottom Left",
+  },
+  {
+    value: "bottom-right",
+    labelKey: "settings.videoWatermarkPositionBottomRight",
+    fallback: "Bottom Right",
+  },
+  { value: "center", labelKey: "settings.videoWatermarkPositionCenter", fallback: "Center" },
 ];
 
 interface VideoProcessingSheetProps {
@@ -182,13 +192,22 @@ export function VideoProcessingSheet({
     [t],
   );
 
+  const TARGET_PRESET_OPTIONS: PresetOption[] = useMemo(
+    () => [
+      { value: "1080p", label: "1080p" },
+      { value: "720p", label: "720p" },
+      { value: "custom", label: t("settings.videoPresetCustom") },
+    ],
+    [t],
+  );
+
   const WATERMARK_POSITION_OPTIONS = useMemo(
     () =>
       WATERMARK_POSITION_KEYS.map((item) => ({
         value: item.value,
-        label: item.fallback,
+        label: t(item.labelKey) === item.labelKey ? item.fallback : t(item.labelKey),
       })),
-    [],
+    [t],
   );
 
   const operationOption =
@@ -425,15 +444,15 @@ export function VideoProcessingSheet({
                             <Select.Portal>
                               <Select.Overlay />
                               <Select.Content presentation="popover">
-                                <Select.Item value="1080p" label="1080p">
-                                  <Select.ItemLabel />
-                                </Select.Item>
-                                <Select.Item value="720p" label="720p">
-                                  <Select.ItemLabel />
-                                </Select.Item>
-                                <Select.Item value="custom" label="Custom">
-                                  <Select.ItemLabel />
-                                </Select.Item>
+                                {TARGET_PRESET_OPTIONS.map((item) => (
+                                  <Select.Item
+                                    key={item.value}
+                                    value={item.value}
+                                    label={item.label}
+                                  >
+                                    <Select.ItemLabel />
+                                  </Select.Item>
+                                ))}
                               </Select.Content>
                             </Select.Portal>
                           </Select>

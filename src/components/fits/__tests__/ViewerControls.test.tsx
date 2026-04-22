@@ -126,6 +126,14 @@ describe("ViewerControls", () => {
     expect(getByText("#1 Table")).toBeTruthy();
   });
 
+  it("uses localized unknown label for HDUs without a type", () => {
+    const { getByText } = render(
+      <ViewerControls {...baseProps} hduList={[{ index: 0, type: null, hasData: true }]} />,
+    );
+
+    expect(getByText("#0 common.unknown")).toBeTruthy();
+  });
+
   it("calls onHDUChange for selectable image HDU", () => {
     const { getByText } = render(<ViewerControls {...baseProps} />);
     fireEvent.press(getByText("#0 Image"));

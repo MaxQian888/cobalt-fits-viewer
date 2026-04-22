@@ -9,7 +9,16 @@ import type { AstrometryAnnotation, AstrometryCalibration } from "../../../lib/a
 
 jest.mock("../../../i18n/useI18n", () => ({
   useI18n: () => ({
-    t: (key: string) => key,
+    t: (key: string) =>
+      (
+        ({
+          "common.unknown": "Mystery",
+          "astrometry.raDec": "Sky Coordinates",
+          "astrometry.pixel": "Detector Pixel",
+          "astrometry.magnitude": "Brightness",
+          "astrometry.radius": "Detection Radius",
+        }) as Record<string, string>
+      )[key] ?? key,
     locale: "en",
     setLocale: jest.fn(),
   }),
@@ -109,7 +118,7 @@ describe("AnnotationDetailSheet", () => {
         onClose={onClose}
       />,
     );
-    expect(screen.getByText("Pixel")).toBeTruthy();
+    expect(screen.getByText("Detector Pixel")).toBeTruthy();
     expect(screen.getByText("(500, 400)")).toBeTruthy();
   });
 
@@ -121,7 +130,7 @@ describe("AnnotationDetailSheet", () => {
         onClose={onClose}
       />,
     );
-    expect(screen.getByText("RA / Dec")).toBeTruthy();
+    expect(screen.getByText("Sky Coordinates")).toBeTruthy();
   });
 
   it("renders magnitude when vmag is present", () => {
@@ -132,7 +141,7 @@ describe("AnnotationDetailSheet", () => {
         onClose={onClose}
       />,
     );
-    expect(screen.getByText("Magnitude")).toBeTruthy();
+    expect(screen.getByText("Brightness")).toBeTruthy();
     expect(screen.getByText("4.00 mag")).toBeTruthy();
   });
 
@@ -144,7 +153,7 @@ describe("AnnotationDetailSheet", () => {
     render(
       <AnnotationDetailSheet annotation={noVmag} calibration={baseCalibration} onClose={onClose} />,
     );
-    expect(screen.queryByText("Magnitude")).toBeNull();
+    expect(screen.queryByText("Brightness")).toBeNull();
   });
 
   it("renders radius when present", () => {
@@ -155,7 +164,7 @@ describe("AnnotationDetailSheet", () => {
         onClose={onClose}
       />,
     );
-    expect(screen.getByText("Radius")).toBeTruthy();
+    expect(screen.getByText("Detection Radius")).toBeTruthy();
     expect(screen.getByText("30.0 px")).toBeTruthy();
   });
 
@@ -171,7 +180,7 @@ describe("AnnotationDetailSheet", () => {
         onClose={onClose}
       />,
     );
-    expect(screen.queryByText("Radius")).toBeNull();
+    expect(screen.queryByText("Detection Radius")).toBeNull();
   });
 
   it("calls onClose when close button is pressed", () => {
@@ -205,7 +214,7 @@ describe("AnnotationDetailSheet", () => {
     expect(screen.getAllByText("NGC").length).toBe(2);
   });
 
-  it("falls back to 'Unknown' for unrecognized types", () => {
+  it("falls back to the localized unknown label for unrecognized types", () => {
     const unknownType: AstrometryAnnotation = {
       ...baseAnnotation,
       names: [],
@@ -218,7 +227,7 @@ describe("AnnotationDetailSheet", () => {
         onClose={onClose}
       />,
     );
-    // "Unknown" appears both as header fallback and as type label
-    expect(screen.getAllByText("Unknown").length).toBe(2);
+    // localized unknown label appears both as header fallback and as type label
+    expect(screen.getAllByText("Mystery").length).toBe(2);
   });
 });

@@ -10,36 +10,38 @@
 
 ## Prerequisites
 
-- Android emulator/device available for local runs.
+- Android emulator or device available for local runs.
 - Maestro CLI installed (`maestro --version`).
 - Android Platform Tools installed (`adb version`).
-- An Android emulator/device visible to `adb devices`.
+- An Android emulator or device visible to `adb devices`.
 - An Android build for package `com.maxqian888sorganization.cobaltfitsviewer` already installed on that device.
 - `eas.json` profile `e2e-test` must keep `EXPO_PUBLIC_E2E=1`.
-- If `adb` is not on PATH, preflight will also probe the standard SDK location under `%LOCALAPPDATA%\\Android\\Sdk\\platform-tools\\adb.exe`; override with `COBALT_ANDROID_ADB_PATH` when needed.
+- If `adb` is not on PATH, preflight will also probe the standard SDK location under `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`; override with `COBALT_ANDROID_ADB_PATH` when needed.
 
 ## Environment
 
 - E2E mode is enabled with `EXPO_PUBLIC_E2E=1`.
 - In E2E mode:
-  - onboarding is skipped
-  - deterministic seed data is injected (`src/e2e/seed/fullScenario.ts`)
-  - `e2e-bootstrap-ready` sentinel is rendered
+  - Onboarding is skipped.
+  - Deterministic seed data is injected (`src/e2e/seed/fullScenario.ts`).
+  - `e2e-bootstrap-ready` sentinel is rendered.
 
 ## Commands
 
-- `pnpm e2e:android:preflight`: validates Maestro CLI, adb visibility, appId/package consistency, installed app presence, and deterministic bootstrap contract.
-- `pnpm e2e:parity`: validates route-to-flow 1:1 mapping.
-- `pnpm e2e:android:smoke`: runs `parity -> preflight -> smoke suite`.
-- `pnpm e2e:android`: runs `parity -> preflight -> smoke suite -> full suite`.
-- `pnpm e2e:android:ci`: CI-equivalent contract; runs the same staged flow and writes JUnit output to `.maestro/results/smoke` and `.maestro/results/full`.
-- `maestro test .maestro/flows/pages/tabs__gallery.yaml`: run gallery page flow only.
-- `maestro test .maestro/flows/journeys/gallery-to-viewer.yaml`: run gallery-originated journey flow only.
-- `pnpm test:targets`: runs the observation-target route Jest suites.
-- `pnpm test:targets:coverage`: enforces 90% statements, branches, functions, and lines coverage for `src/app/(tabs)/targets.tsx`, `src/app/target/[id].tsx`, and `src/app/target/stats.tsx`.
-- `pnpm test:observation-history`: runs focused observation-history Jest suites for `ObservationTimeline` and `target/[id]`.
-- `pnpm test:observation-history:coverage`: enforces 90% statements, branches, functions, and lines coverage for `src/components/targets/ObservationTimeline.tsx` and `src/app/target/[id].tsx`.
-- `pnpm test:gallery:coverage`: runs the gallery route Jest coverage gate and enforces a 90% minimum for `src/app/(tabs)/gallery.tsx`.
+| Command                                                       | Description                                                                                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm e2e:android:preflight`                                  | Validates Maestro CLI, adb visibility, appId/package consistency, installed app presence, and deterministic bootstrap contract.                               |
+| `pnpm e2e:parity`                                             | Validates route-to-flow 1:1 mapping.                                                                                                                          |
+| `pnpm e2e:android:smoke`                                      | Runs `parity → preflight → smoke suite`.                                                                                                                      |
+| `pnpm e2e:android`                                            | Runs `parity → preflight → smoke suite → full suite`.                                                                                                         |
+| `pnpm e2e:android:ci`                                         | CI-equivalent contract; runs the same staged flow and writes JUnit output to `.maestro/results/smoke` and `.maestro/results/full`.                            |
+| `maestro test .maestro/flows/pages/tabs__gallery.yaml`        | Run gallery page flow only.                                                                                                                                   |
+| `maestro test .maestro/flows/journeys/gallery-to-viewer.yaml` | Run gallery-originated journey flow only.                                                                                                                     |
+| `pnpm test:targets`                                           | Runs the observation-target route Jest suites.                                                                                                                |
+| `pnpm test:targets:coverage`                                  | Enforces 90% statements, branches, functions, and lines coverage for `src/app/(tabs)/targets.tsx`, `src/app/target/[id].tsx`, and `src/app/target/stats.tsx`. |
+| `pnpm test:observation-history`                               | Runs focused observation-history Jest suites for `ObservationTimeline` and `target/[id]`.                                                                     |
+| `pnpm test:observation-history:coverage`                      | Enforces 90% statements, branches, functions, and lines coverage for `src/components/targets/ObservationTimeline.tsx` and `src/app/target/[id].tsx`.          |
+| `pnpm test:gallery:coverage`                                  | Runs the gallery route Jest coverage gate and enforces a 90% minimum for `src/app/(tabs)/gallery.tsx`.                                                        |
 
 ## File Structure
 
@@ -68,18 +70,20 @@
 
 ## File Naming Rule
 
-- Route `src/app/index.tsx` -> `root__index.yaml`
-- Route `src/app/(tabs)/gallery.tsx` -> `tabs__gallery.yaml`
-- Route `src/app/astrometry/result/[id].tsx` -> `astrometry__result__param_id.yaml`
-- Route `src/app/[...missing].tsx` -> `notfound__splat_missing.yaml`
+| Route                                | Flow filename                       |
+| ------------------------------------ | ----------------------------------- |
+| `src/app/index.tsx`                  | `root__index.yaml`                  |
+| `src/app/(tabs)/gallery.tsx`         | `tabs__gallery.yaml`                |
+| `src/app/astrometry/result/[id].tsx` | `astrometry__result__param_id.yaml` |
+| `src/app/[...missing].tsx`           | `notfound__splat_missing.yaml`      |
 
 ## testID Convention
 
 All testIDs follow the `e2e-` prefix convention:
 
-- `e2e-screen-{route}` — root View of each screen (e.g. `e2e-screen-tabs__gallery`)
-- `e2e-action-{route}-{action}` — interactive elements (e.g. `e2e-action-tabs__gallery-open-map`)
-- `e2e-text-{route}-{name}` — text content assertions (e.g. `e2e-text-editor__param_id-star-counts`)
+- `e2e-screen-{route}` — root `View` of each screen (e.g., `e2e-screen-tabs__gallery`).
+- `e2e-action-{route}-{action}` — interactive elements (e.g., `e2e-action-tabs__gallery-open-map`).
+- `e2e-text-{route}-{name}` — text content assertions (e.g., `e2e-text-editor__param_id-star-counts`).
 
 ## Flow Writing Guidelines
 
@@ -88,11 +92,11 @@ Each page flow should:
 1. **Bootstrap**: `runFlow: ../common/bootstrap.yaml`
 2. **Navigate**: `openLink: cobalt://{route}`
 3. **Assert screen**: `assertVisible: { id: e2e-screen-{route} }`
-4. **Assert seed data**: Verify key content from seed data is visible (filenames, target names, etc.)
-5. **Assert controls**: Verify key UI elements exist before interacting
-6. **Interact & verify**: Tap buttons and assert the resulting UI changes
-7. **Back navigation**: Verify back navigation returns to expected screen
-8. **Screenshots**: Use `takeScreenshot` for key screens (gallery, viewer, editor, map)
+4. **Assert seed data**: Verify key content from seed data is visible (filenames, target names, etc.).
+5. **Assert controls**: Verify key UI elements exist before interacting.
+6. **Interact & verify**: Tap buttons and assert the resulting UI changes.
+7. **Back navigation**: Verify back navigation returns to the expected screen.
+8. **Screenshots**: Use `takeScreenshot` for key screens (gallery, viewer, editor, map).
 
 ## CI
 
@@ -102,11 +106,13 @@ Each page flow should:
 
 ## Troubleshooting
 
-- If `pnpm e2e:android:preflight` fails with `missing_tool`, install the reported CLI (`maestro` or `adb`) and re-run the command.
-- If preflight fails with `no_device`, start an emulator or connect a device until `adb devices` shows a `device` entry.
-- If preflight fails with `app_not_installed`, install an Android build created with the E2E contract (`EXPO_PUBLIC_E2E=1` / `e2e-test` profile) before running Maestro.
-- If preflight fails with `package_mismatch`, keep `app.json`, `android/app/build.gradle`, and `.maestro/**/*.yaml` on the same app id.
-- If app is stuck before first screen, verify `e2e-bootstrap-ready` appears.
-- If parity fails after route changes, add/remove corresponding flow file.
-- If selectors are flaky, prioritize `testID`-based assertions and actions.
-- Use `extendedWaitUntil` with timeout for async operations (star detection, batch conversion).
+| Symptom                                                | Cause / Fix                                                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm e2e:android:preflight` fails with `missing_tool` | Install the reported CLI (`maestro` or `adb`) and re-run.                                                                 |
+| Preflight fails with `no_device`                       | Start an emulator or connect a device until `adb devices` shows a `device` entry.                                         |
+| Preflight fails with `app_not_installed`               | Install an Android build created with the E2E contract (`EXPO_PUBLIC_E2E=1` / `e2e-test` profile) before running Maestro. |
+| Preflight fails with `package_mismatch`                | Keep `app.json`, `android/app/build.gradle`, and `.maestro/**/*.yaml` on the same app ID.                                 |
+| App is stuck before first screen                       | Verify `e2e-bootstrap-ready` appears.                                                                                     |
+| Parity fails after route changes                       | Add or remove the corresponding flow file.                                                                                |
+| Selectors are flaky                                    | Prioritize `testID`-based assertions and actions.                                                                         |
+| Async operations time out                              | Use `extendedWaitUntil` with timeout (star detection, batch conversion).                                                  |

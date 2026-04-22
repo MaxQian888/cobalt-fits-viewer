@@ -4,7 +4,7 @@ This document provides a high-level summary of the state management system and p
 
 ## 1. Core Summary
 
-The application uses 18 Zustand stores: 14 persisted to AsyncStorage (via zustandMMKVStorage adapter) and 4 in-memory. Stores are organized by domain (FITS, viewer, gallery, targets, sessions, albums, backup, converter, logging, astrometry, file groups, target groups, trash, video tasks, onboarding, favorite sites, saved themes). The naming "MMKV" is a misnomer - the actual implementation uses AsyncStorage.
+The application uses 18 Zustand stores, all persisted with MMKV via Zustand persist middleware. Stores are organized by domain (FITS files, file groups, gallery, albums, viewer, converter, targets, target groups, sessions, astrometry, backup, video tasks, onboarding, settings, favorite sites, saved themes, logs).
 
 ## 2. Source of Truth
 
@@ -16,6 +16,11 @@ The application uses 18 Zustand stores: 14 persisted to AsyncStorage (via zustan
 - **Backup Integration:** `src/lib/backup/dataSourceFactory.ts` - Serialization for backup/restore.
 - **Related Architecture:** `/llmdoc/architecture/infrastructure-architecture.md` - Detailed execution flows.
 - **i18n Reference:** `/llmdoc/reference/i18n-keys.md` - Translation key reference.
+
+## See Also
+
+- [Infrastructure Architecture](../architecture/infrastructure-architecture.md) — Store initialization and routing flows
+- [How to Add a New Screen](../how-to/add-new-screen.md) — Consuming stores in new routes
 
 ## 3. Store Quick Reference
 

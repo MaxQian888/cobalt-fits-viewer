@@ -38,6 +38,15 @@ const mockSettingsState = {
   setMonoFontFamily: jest.fn(),
 };
 
+function getRequiredChild<T>(node: { children: Array<string | T> }, index: number): T {
+  const child = node.children[index];
+  expect(typeof child).not.toBe("string");
+  if (typeof child === "string") {
+    throw new Error(`Expected non-string child at index ${index}`);
+  }
+  return child;
+}
+
 const mockSavedThemesState = {
   themes: [] as Array<{ name: string; colors: typeof DEFAULT_CUSTOM_THEME_COLORS }>,
   saveTheme: jest.fn(() => true),
@@ -408,7 +417,7 @@ describe("settings/appearance.tsx route", () => {
     );
     fireEvent.press(screen.getByText("settings.savedThemeSave").parent!);
     fireEvent.press(screen.getByText("settings.savedThemeLoad").parent!);
-    fireEvent.press(screen.getAllByText("Nebula")[0].parent!.parent!.children[3]);
+    fireEvent.press(getRequiredChild(screen.getAllByText("Nebula")[0].parent!.parent!, 3));
 
     await act(async () => {
       jest.advanceTimersByTime(10);

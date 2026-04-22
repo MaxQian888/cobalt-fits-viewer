@@ -81,3 +81,9 @@ Run the viewer tests:
 ```bash
 pnpm test -- --testPathPattern="FitsCanvas|ViewerControlPanel|HistogramLevels"
 ```
+
+## See Also
+
+- [Viewer Module](../architecture/viewer-module.md) — Architecture of the rendering system
+- [FITS Module](../architecture/fits-module.md) — How FITS files are parsed
+- [FITS Data Models](../reference/fits-data-models.md) — StretchType, ColormapType, and ViewerState definitions

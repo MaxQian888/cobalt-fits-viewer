@@ -45,7 +45,7 @@ function makeFile(id: string, overrides: Partial<FitsMetadata> = {}): FitsMetada
 
 function pressChip(label: string) {
   const textNode = screen.getByText(label);
-  fireEvent.press(textNode.parent);
+  fireEvent.press(textNode.parent!);
 }
 
 describe("MapFilterBar", () => {

@@ -80,7 +80,7 @@ async function loadGeoTiffModule(): Promise<{
   fromArrayBuffer: (buffer: ArrayBuffer) => Promise<GeoTiffDocument>;
 }> {
   if (!geotiffModulePromise) {
-    geotiffModulePromise = import("geotiff") as Promise<{
+    geotiffModulePromise = import("geotiff") as unknown as Promise<{
       fromArrayBuffer: (buffer: ArrayBuffer) => Promise<GeoTiffDocument>;
     }>;
   }

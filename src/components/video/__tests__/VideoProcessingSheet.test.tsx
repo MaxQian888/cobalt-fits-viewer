@@ -42,6 +42,11 @@ jest.mock("../../../i18n/useI18n", () => ({
         "settings.videoSpeedFactor": "Speed factor (0.25–4)",
         "settings.videoWatermarkText": "Watermark text",
         "settings.videoWatermarkPosition": "Position",
+        "settings.videoWatermarkPositionTopLeft": "Upper Left",
+        "settings.videoWatermarkPositionTopRight": "Upper Right",
+        "settings.videoWatermarkPositionBottomLeft": "Lower Left",
+        "settings.videoWatermarkPositionBottomRight": "Lower Right",
+        "settings.videoWatermarkPositionCenter": "Middle",
         "settings.videoWatermarkFontSize": "Font size",
         "settings.videoWatermarkFontColor": "Color",
         "settings.videoWatermarkOpacity": "Opacity (0–1)",
@@ -65,6 +70,7 @@ jest.mock("../../../i18n/useI18n", () => ({
         "settings.videoTimelapseSelectImages": "Select Images",
         "settings.videoTimelapseImageCount": "images selected",
         "settings.videoTimelapseFps": "Frame rate (FPS)",
+        "settings.videoPresetCustom": "Tailored",
         "settings.videoCustomWidth": "Width",
         "settings.videoCustomHeight": "Height",
       };
@@ -73,6 +79,82 @@ jest.mock("../../../i18n/useI18n", () => ({
     locale: "en",
     setLocale: jest.fn(),
   }),
+}));
+
+jest.mock("heroui-native", () => {
+  const ReactLocal = require("react");
+  const { View, Text, TextInput } = require("react-native");
+
+  const c =
+    (testID: string) =>
+    ({ children, ...props }: any) =>
+      ReactLocal.createElement(View, { testID, ...props }, children);
+
+  const Button = ({ children, onPress, testID, ...props }: any) =>
+    ReactLocal.createElement(View, { testID: testID ?? "button", onPress, ...props }, children);
+  Button.Label = ({ children, ...props }: any) => ReactLocal.createElement(Text, props, children);
+
+  const Dialog: any = c("dialog");
+  Dialog.Portal = c("dialog-portal");
+  Dialog.Overlay = c("dialog-overlay");
+  Dialog.Content = c("dialog-content");
+  Dialog.Title = ({ children, ...props }: any) => ReactLocal.createElement(Text, props, children);
+  Dialog.Description = ({ children, ...props }: any) =>
+    ReactLocal.createElement(Text, props, children);
+
+  const Accordion: any = c("accordion");
+  Accordion.Item = c("accordion-item");
+  Accordion.Trigger = c("accordion-trigger");
+  Accordion.Content = c("accordion-content");
+  Accordion.Indicator = c("accordion-indicator");
+
+  const RadioGroup: any = ({ children, ...props }: any) =>
+    ReactLocal.createElement(View, { testID: "radio-group", ...props }, children);
+  RadioGroup.Item = ({ children, ...props }: any) => {
+    const rendered =
+      typeof children === "function"
+        ? children({ isSelected: false, isDisabled: false, value: props.value })
+        : children;
+    return ReactLocal.createElement(View, { testID: "radio-group-item", ...props }, rendered);
+  };
+
+  const Select: any = ({ children, ...props }: any) =>
+    ReactLocal.createElement(View, { testID: "select", ...props }, children);
+  Select.Trigger = c("select-trigger");
+  Select.Value = ({ placeholder, children, ...props }: any) =>
+    ReactLocal.createElement(Text, props, children ?? placeholder);
+  Select.TriggerIndicator = c("select-trigger-indicator");
+  Select.Portal = c("select-portal");
+  Select.Overlay = c("select-overlay");
+  Select.Content = c("select-content");
+  Select.Item = ({ label, children, ...props }: any) =>
+    ReactLocal.createElement(
+      View,
+      { testID: "select-item", ...props },
+      label ? ReactLocal.createElement(Text, null, label) : null,
+      children,
+    );
+  Select.ItemLabel = ({ children, ...props }: any) =>
+    ReactLocal.createElement(Text, props, children);
+
+  const Switch: any = ({ children, ...props }: any) =>
+    ReactLocal.createElement(View, { testID: props.testID ?? "switch", ...props }, children);
+  Switch.Thumb = c("switch-thumb");
+
+  return {
+    Accordion,
+    Button,
+    Dialog,
+    Input: (props: any) => ReactLocal.createElement(TextInput, { testID: "input", ...props }),
+    RadioGroup,
+    Select,
+    Switch,
+    TextField: c("text-field"),
+  };
+});
+
+jest.mock("../../astrometry/FilePickerSheet", () => ({
+  FilePickerSheet: () => null,
 }));
 
 const baseVideoFile: FitsMetadata = {
@@ -232,5 +314,40 @@ describe("VideoProcessingSheet", () => {
     );
 
     expect(screen.getByText("Parameters")).toBeTruthy();
+  });
+
+  it("uses the localized custom preset label in target preset options", () => {
+    render(
+      <VideoProcessingSheet
+        visible
+        file={baseVideoFile}
+        defaultProfile="balanced"
+        defaultPreset="1080p"
+        onSubmit={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+
+    fireEvent(screen.getAllByTestId("select")[0], "onValueChange", { value: "compress" });
+
+    expect(screen.getByText("Tailored")).toBeTruthy();
+  });
+
+  it("uses localized watermark position labels", () => {
+    render(
+      <VideoProcessingSheet
+        visible
+        file={baseVideoFile}
+        defaultProfile="balanced"
+        defaultPreset="1080p"
+        onSubmit={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+
+    fireEvent(screen.getAllByTestId("select")[0], "onValueChange", { value: "watermark" });
+
+    expect(screen.getByText("Upper Left")).toBeTruthy();
+    expect(screen.getByText("Middle")).toBeTruthy();
   });
 });

@@ -84,3 +84,10 @@
 - **Progressive Rendering:** Viewer shows preview first (fast processing), then full quality (chunked for large images).
 - **State Centralization:** All viewer parameters in Zustand store for consistency across components.
 - **Smart Albums:** Rules evaluated on-the-fly rather than storing results, ensuring albums stay current with changing file metadata.
+
+## See Also
+
+- [FITS Module](fits-module.md) — FITS parsing and writing internals
+- [Viewer Module](viewer-module.md) — GPU rendering and interaction details
+- [Gallery & Albums](gallery-albums.md) — Album management and smart rules
+- [FITS Data Models](../reference/fits-data-models.md) — Type definitions

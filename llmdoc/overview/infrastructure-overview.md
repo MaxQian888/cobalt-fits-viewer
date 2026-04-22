@@ -9,8 +9,8 @@
 
 The Infrastructure module is the backbone of the application, enabling all other features to function. It consists of three interconnected systems:
 
-- **State Management (18 Zustand stores):** Manages application state with 14 persisted stores using AsyncStorage (via zustandMMKVStorage adapter) and 4 in-memory stores for ephemeral UI state.
-- **Routing (Expo Router 6):** Implements file-based routing with nested layouts - root layout with providers, tab navigator for 5 main screens, and stack navigators for detail screens and settings.
+- **State Management (18 Zustand stores):** Manages application state with 18 persisted stores using MMKV (via Zustand persist middleware) for durable user data.
+- **Routing (Expo Router):** Implements file-based routing with nested layouts — root layout with providers, tab navigator for 5 main screens, and stack navigators for detail screens and settings.
 - **Internationalization (i18n-js):** Provides English and Chinese locales with auto-detection, runtime switching, and comprehensive translation keys for all features.
 
 These systems integrate at the root layout, where stores initialize, routing context is established, and i18n configuration loads. Every screen consumes stores for state, uses routing for navigation, and displays translated text via the useI18n hook.

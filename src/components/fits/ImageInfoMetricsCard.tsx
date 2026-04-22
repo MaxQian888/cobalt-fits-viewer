@@ -133,10 +133,12 @@ export const ImageInfoMetricsCard = memo(function ImageInfoMetricsCard({
               {t("viewer.globalStats")}
             </Text>
             <Text className="text-[9px] text-muted">
-              Min {formatStatValue(stats.min)} · Max {formatStatValue(stats.max)}
+              {t("viewer.statMin")} {formatStatValue(stats.min)} · {t("viewer.statMax")}{" "}
+              {formatStatValue(stats.max)}
             </Text>
             <Text className="text-[9px] text-muted">
-              Mean {formatStatValue(stats.mean)} · Median {formatStatValue(stats.median)} · Std{" "}
+              {t("viewer.statMean")} {formatStatValue(stats.mean)} · {t("viewer.statMedian")}{" "}
+              {formatStatValue(stats.median)} · {t("viewer.statStd")}{" "}
               {formatStatValue(stats.stddev)} · {t("viewer.snr")} {formatStatValue(stats.snr)}
             </Text>
           </View>
@@ -168,12 +170,14 @@ export const ImageInfoMetricsCard = memo(function ImageInfoMetricsCard({
               {regionSelection ? ` (${regionSelection.w}×${regionSelection.h})` : ""}
             </Text>
             <Text className="text-[9px] text-muted">
-              Min {formatStatValue(regionStats.min)} · Max {formatStatValue(regionStats.max)}
+              {t("viewer.statMin")} {formatStatValue(regionStats.min)} · {t("viewer.statMax")}{" "}
+              {formatStatValue(regionStats.max)}
             </Text>
             <Text className="text-[9px] text-muted">
-              Mean {formatStatValue(regionStats.mean)} · Median{" "}
+              {t("viewer.statMean")} {formatStatValue(regionStats.mean)} · {t("viewer.statMedian")}{" "}
               {formatStatValue(regionStats.median)}
-              {" · "}Std {formatStatValue(regionStats.stddev)} · {t("viewer.snr")}{" "}
+              {" · "}
+              {t("viewer.statStd")} {formatStatValue(regionStats.stddev)} · {t("viewer.snr")}{" "}
               {formatStatValue(regionStats.snr)}
             </Text>
           </View>

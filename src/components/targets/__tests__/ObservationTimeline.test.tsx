@@ -5,7 +5,12 @@ import type { FitsMetadata } from "../../../lib/fits/types";
 
 jest.mock("../../../i18n/useI18n", () => ({
   useI18n: () => ({
-    t: (key: string) => key,
+    t: (key: string) =>
+      (
+        ({
+          "common.unknown": "Mystery",
+        }) as Record<string, string>
+      )[key] ?? key,
   }),
 }));
 
@@ -125,7 +130,7 @@ describe("ObservationTimeline", () => {
     ).toHaveTextContent("2025-01");
   });
 
-  it("maps missing and invalid dates to Unknown", () => {
+  it("maps missing dates and filters through the localized unknown label", () => {
     render(
       <ObservationTimeline
         files={[
@@ -137,10 +142,11 @@ describe("ObservationTimeline", () => {
 
     expect(
       screen.getByTestId("e2e-text-target__param_id-observation-history-date-0"),
-    ).toHaveTextContent("Unknown");
+    ).toHaveTextContent("Mystery");
     expect(
       screen.getByTestId("e2e-text-target__param_id-observation-history-count-0"),
     ).toHaveTextContent("2");
+    expect(screen.getByText("Mystery×2")).toBeTruthy();
     expect(screen.getByTestId("chip")).toBeTruthy();
   });
 });

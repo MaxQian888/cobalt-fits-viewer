@@ -2,13 +2,13 @@
 
 # 🔭 Cobalt FITS Viewer
 
-**A cross-platform FITS file viewer and astronomical image processor for astronomers.**
+**A cross-platform FITS file viewer and astronomical image processor built for astronomers.**
 
 View, analyze, stack, and convert astronomical FITS images on **iOS**, **Android**, and **Web**.
 
 [![CI](https://github.com/ElementAstro/cobalt-fits-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/ElementAstro/cobalt-fits-viewer/actions/workflows/ci.yml)
-[![Expo SDK](https://img.shields.io/badge/Expo_SDK-54-blue?logo=expo)](https://docs.expo.dev/)
-[![React Native](https://img.shields.io/badge/React_Native-0.81-61DAFB?logo=react)](https://reactnative.dev/)
+[![Expo SDK](https://img.shields.io/badge/Expo_SDK-55-blue?logo=expo)](https://docs.expo.dev/)
+[![React Native](https://img.shields.io/badge/React_Native-0.83-61DAFB?logo=react)](https://reactnative.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
@@ -23,35 +23,35 @@ View, analyze, stack, and convert astronomical FITS images on **iOS**, **Android
 ### 🌌 FITS & Astronomy
 
 - **FITS File Management** — Import, browse, search, tag, and organize FITS files with batch operations
-- **FITS Image Viewer** — 8 stretch algorithms, 16 colormaps, histogram, pixel inspector, HDU selector, grid overlay, crosshair, mini map, annotations
+- **FITS Image Viewer** — 8 stretch algorithms, 16 colormaps, histogram, pixel inspector, HDU selector, grid overlay, crosshair, mini map, and annotations
 - **FITS Header Inspector** — View and edit FITS headers with full keyword search
-- **Frame Classification Engine** — Built-in `light/dark/flat/bias/darkflat/unknown` + custom frame types/rules (`header`/`filename`, `exact/contains/regex`, priority), report scope control, and one-click historical reclassification
-- **Image Stacking** — Average, median, sigma clipping, min/max, winsorized, weighted stacking with star-alignment and dark/flat calibration
-- **Bidirectional Converter** — Full `FITS ↔ PNG/JPEG/WebP/TIFF/BMP`, plus FITS export (`.fits` / `.fits.gz`) with scientific/rendered modes; batch conversion support
-- **Best-Effort RAW Import** — Detects common camera RAW extensions (e.g. `DNG/CR2/CR3/NEF/ARW/RAF/ORF/RW2`) and attempts decode via runtime fallback chain (`Skia` primary, `image-js` fallback)
-- **RGB Compose** — Combine mono FITS into color images with basic and advanced composition modes
-- **Image Editor** — Crop, rotate, flip, blur, sharpen, calibration, star annotation
+- **Frame Classification Engine** — Built-in `light/dark/flat/bias/darkflat/unknown` types plus custom frame rules (`header`/`filename`, `exact`/`contains`/`regex`, priority), report scope control, and one-click historical reclassification
+- **Image Stacking** — Average, median, sigma clipping, min/max, winsorized, and weighted stacking with star alignment and dark/flat calibration
+- **Bidirectional Converter** — Full `FITS ↔ PNG/JPEG/WebP/TIFF/BMP` conversion, plus FITS export (`.fits` / `.fits.gz`) in scientific or rendered modes with batch support
+- **Best-Effort RAW Import** — Detects common camera RAW formats (`DNG/CR2/CR3/NEF/ARW/RAF/ORF/RW2`) and decodes via a runtime fallback chain (`Skia` primary, `image-js` fallback)
+- **RGB Compose** — Combine mono FITS frames into color images with basic and advanced composition modes
+- **Image Editor** — Crop, rotate, flip, blur, sharpen, calibrate, and annotate stars
 - **Image Comparison** — Side-by-side comparison of processed images
 - **Astrometry Integration** — Plate solving via [Astrometry.net](https://nova.astrometry.net) with WCS export and calibration results
-- **Observation Targets** — Track galaxies, nebulae, clusters with exposure progress, filter planning, and statistics
-- **Observation Sessions** — Calendar view, timeline, session log, statistics, calendar sync
-- **Gallery** — Grid / list / timeline views, albums, smart albums, batch export, trash and recovery
-- **Location Tagging** — Auto-tag observation sites with interactive map view and favorite sites
-- **Video Support** — Record observation videos with camera, playback with picture-in-picture
+- **Observation Targets** — Track galaxies, nebulae, and clusters with exposure progress, filter planning, and statistics
+- **Observation Sessions** — Calendar view, timeline, session logs, statistics, and calendar sync
+- **Gallery** — Grid, list, and timeline views with albums, smart albums, batch export, trash, and recovery
+- **Location Tagging** — Auto-tag observation sites with an interactive map view and favorite sites
+- **Video Support** — Record observation videos with camera integration and picture-in-picture playback
 - **Backup & Restore** — Cloud backup to Google Drive, OneDrive, Dropbox, and WebDAV
-- **LAN Transfer** — Transfer FITS files between devices over local network
+- **LAN Transfer** — Transfer FITS files between devices over the local network
 
 ### 📱 App & Platform
 
-- **[Expo SDK 54](https://docs.expo.dev/)** — Managed workflow with EAS for builds, updates, and hosting
-- **[Expo Router 6](https://docs.expo.dev/router/introduction/)** — File-based routing with deep linking (`cobalt://` scheme)
+- **[Expo SDK 55](https://docs.expo.dev/)** — Managed workflow with EAS for builds, updates, and hosting
+- **[Expo Router](https://docs.expo.dev/router/introduction/)** — File-based routing with deep linking (`cobalt://` scheme)
 - **[HeroUI Native](https://heroui.com/)** — Beautiful, themeable component library with dark mode
 - **[TailwindCSS 4](https://tailwindcss.com/) + [Uniwind](https://docs.uniwind.dev/)** — Utility-first styling with automatic dark mode
 - **[React Native Skia](https://shopify.github.io/react-native-skia/)** — GPU-accelerated 2D rendering for FITS images
-- **[Zustand](https://zustand-demo.pmnd.rs/)** — 17 persisted state stores with MMKV
+- **[Zustand](https://zustand-demo.pmnd.rs/)** — 18 persisted state stores with MMKV
 - **[i18n-js](https://github.com/fnando/i18n)** — Internationalization (English & Chinese built-in)
 - **TypeScript 5.9** — Full type safety with strict mode
-- **59 Custom Hooks** — Rich hook library covering every feature domain
+- **62 Custom Hooks** — Rich hook library covering every feature domain
 - **100+ Components** — Organized by domain across 13 component directories
 - **Code Quality** — ESLint 9 (flat config) + Prettier + Commitlint + Husky + lint-staged
 - **CI/CD** — GitHub Actions pipeline (type check → lint → format → test → build)
@@ -61,7 +61,7 @@ View, analyze, stack, and convert astronomical FITS images on **iOS**, **Android
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
-│                    Expo Router 6                         │
+│                    Expo Router                           │
 │              (File-based routing, 5 tabs)                │
 ├─────────────────────────────────────────────────────────┤
 │  ┌──────────┐  ┌───────────┐  ┌────────────────────┐   │
@@ -70,7 +70,7 @@ View, analyze, stack, and convert astronomical FITS images on **iOS**, **Android
 │  └──────────┘  └───────────┘  └────────────────────┘   │
 ├─────────────────────────────────────────────────────────┤
 │  ┌──────────┐  ┌───────────┐  ┌────────────────────┐   │
-│  │ 59 Hooks │  │ 17 Stores │  │  25 Lib Modules    │   │
+│  │ 62 Hooks │  │ 18 Stores │  │  25 Lib Modules    │   │
 │  └──────────┘  └───────────┘  └────────────────────┘   │
 ├─────────────────────────────────────────────────────────┤
 │  ┌──────────────────────────────────────────────────┐   │
@@ -86,13 +86,13 @@ View, analyze, stack, and convert astronomical FITS images on **iOS**, **Android
 
 | Category       | Packages                                                                        |
 | -------------- | ------------------------------------------------------------------------------- |
-| Framework      | `expo` 54, `react` 19, `react-native` 0.81                                      |
-| Navigation     | `expo-router` 6, `react-native-screens`, `react-native-safe-area-context`       |
+| Framework      | `expo` 55, `react` 19.2, `react-native` 0.83                                    |
+| Navigation     | `expo-router`, `react-native-screens`, `react-native-safe-area-context`         |
 | UI             | `heroui-native`, `@expo/vector-icons`, `@gorhom/bottom-sheet`                   |
 | Styling        | `tailwindcss` 4, `uniwind`, `tailwind-merge`, `tailwind-variants`               |
 | Rendering      | `@shopify/react-native-skia`, `react-native-svg`                                |
 | Animation      | `react-native-reanimated`, `react-native-gesture-handler`                       |
-| State          | `zustand` 5 (17 stores with MMKV persistence)                                   |
+| State          | `zustand` 5 (18 stores with MMKV persistence)                                   |
 | FITS           | `fitsjs-ng`, `pako`                                                             |
 | Image          | `expo-image`, `expo-image-manipulator`, `image-js`, `geotiff`, `libheif-js`     |
 | Video          | `expo-video`, `expo-video-thumbnails`, `ffmpeg-kit-react-native`                |
@@ -146,7 +146,7 @@ Create a `.env.local` file in the project root for local development.
 
 ```text
 src/
-├── app/                       # File-based routes (Expo Router 6)
+├── app/                       # File-based routes (Expo Router)
 │   ├── _layout.tsx            # Root layout (Providers, Onboarding)
 │   ├── index.tsx              # Entry redirect
 │   ├── [...missing].tsx       # 404 catch-all page
@@ -193,8 +193,8 @@ src/
 │   ├── video/                 # Video (Player, ThumbnailGrid, ...)
 │   ├── map/                   # Map (MapView, SiteMarker, ...)
 │   └── settings/              # Settings (ThemePicker, LanguageSwitch, ...)
-├── hooks/                     # 59 custom React hooks
-├── stores/                    # 17 Zustand stores (MMKV persistence)
+├── hooks/                     # 62 custom React hooks
+├── stores/                    # 18 Zustand stores (MMKV persistence)
 ├── lib/                       # Core business logic
 │   ├── fits/                  # FITS parsing, metadata, writer
 │   ├── stacking/              # Alignment, calibration, star detection
@@ -355,12 +355,28 @@ OTA updates are enabled with `checkAutomatically: "ON_ERROR_RECOVERY"` policy an
 
 ## 📚 Documentation
 
-Detailed documentation is available in the [`llmdoc/`](./llmdoc/) directory:
+Documentation is built with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/) and organized in the [`llmdoc/`](./llmdoc/) directory:
 
-- **[Overview](./llmdoc/overview/)** — Project overview, core modules, infrastructure
-- **[Architecture](./llmdoc/architecture/)** — Routing, state management, FITS module, stacking, gallery, astrometry
-- **[How-To Guides](./llmdoc/guides/)** — Add screens, add translations, manage observations, stack images
-- **[Reference](./llmdoc/reference/)** — Data models, export formats, i18n keys, coding conventions
+| Section           | Path                                                                        | Contents                                                                                         |
+| ----------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **Overview**      | [`llmdoc/overview/`](./llmdoc/overview/)                                    | Project identity, tech stack, high-level module descriptions                                     |
+| **Architecture**  | [`llmdoc/architecture/`](./llmdoc/architecture/)                            | Deep dives into routing, FITS parsing, viewer rendering, stacking, gallery, astrometry, and more |
+| **How-To Guides** | [`llmdoc/how-to/`](./llmdoc/how-to/) + [`llmdoc/guides/`](./llmdoc/guides/) | Step-by-step guides for adding screens, translations, FITS features, and using core workflows    |
+| **Reference**     | [`llmdoc/reference/`](./llmdoc/reference/)                                  | Data models, i18n keys, export formats, coding conventions, state management                     |
+| **Development**   | [`llmdoc/development/`](./llmdoc/development/)                              | Internal plans, migration guides, E2E specs, and test playbooks                                  |
+
+**Build locally:**
+
+```bash
+# Install MkDocs Material
+pip install -r requirements.txt
+
+# Serve with live reload
+pnpm docs:serve
+
+# Or build static site
+pnpm docs:build
+```
 
 ## 🤝 Contributing
 

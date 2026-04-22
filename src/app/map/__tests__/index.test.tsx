@@ -274,7 +274,7 @@ describe("MapScreen", () => {
     expect(screen.getByText("map-files:3")).toBeTruthy();
 
     fireEvent.press(screen.getByTestId("e2e-action-map__index-toggle-filters"));
-    fireEvent.press(screen.getByText("Last 7 Days").parent);
+    fireEvent.press(screen.getByText("Last 7 Days").parent!);
     fireEvent.press(screen.getByTestId("e2e-action-map__index-filter-object-m31"));
     fireEvent.press(screen.getByTestId("e2e-action-map__index-filter-band-ha"));
     fireEvent.press(screen.getByTestId("e2e-action-map__index-filter-target-target-a"));

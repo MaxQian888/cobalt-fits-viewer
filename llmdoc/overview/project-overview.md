@@ -2,7 +2,7 @@
 
 ## 1. Identity
 
-- **What it is:** A cross-platform FITS (Flexible Image Transport System) file viewer and astronomical image processor built with React Native + Expo SDK 54.
+- **What it is:** A cross-platform FITS (Flexible Image Transport System) file viewer and astronomical image processor built with React Native + Expo SDK 55.
 - **Purpose:** Enables astronomers to view, analyze, stack, and convert FITS images on iOS, Android, and Web platforms.
 
 ## 2. High-Level Description
@@ -15,9 +15,9 @@ The architecture follows a clean separation pattern: Expo Router handles navigat
 
 | Category         | Technology                                      |
 | ---------------- | ----------------------------------------------- |
-| Framework        | React Native + Expo SDK 54                      |
-| Navigation       | Expo Router 6 (file-based routing)              |
-| State Management | Zustand (18 stores, 14 with MMKV persistence)   |
+| Framework        | React Native + Expo SDK 55                      |
+| Navigation       | Expo Router (file-based routing)                |
+| State Management | Zustand (18 stores with MMKV persistence)       |
 | UI Library       | HeroUI Native                                   |
 | Styling          | TailwindCSS 4 + Uniwind                         |
 | Rendering        | @shopify/react-native-skia                      |
@@ -91,13 +91,13 @@ Root Layout (_layout.tsx)
 
 ## 6. Statistics
 
-| Metric         | Value                          |
-| -------------- | ------------------------------ |
-| Components     | 65+                            |
-| Custom Hooks   | 29                             |
-| Zustand Stores | 18 (14 persisted, 4 in-memory) |
-| i18n Locales   | 2 (en, zh)                     |
-| Test Files     | 61                             |
+| Metric         | Value                        |
+| -------------- | ---------------------------- |
+| Components     | 100+                         |
+| Custom Hooks   | 62                           |
+| Zustand Stores | 18 (all persisted with MMKV) |
+| i18n Locales   | 2 (en, zh)                   |
+| Test Files     | 53+                          |
 
 ## 7. Source of Truth
 
@@ -107,5 +107,13 @@ Root Layout (_layout.tsx)
 - **State Management:** `src/stores/` (Zustand stores)
 - **Business Logic:** `src/lib/` (13 submodules)
 - **UI Components:** `src/components/` (10 subdirectories)
-- **Hooks:** `src/hooks/` (29 custom hooks)
+- **Hooks:** `src/hooks/` (62 custom hooks)
 - **Tests:** Distributed alongside source files in `__tests__/` directories
+
+## See Also
+
+- [Core Viewing Overview](core-viewing-overview.md) — FITS parsing, rendering, and gallery details
+- [Infrastructure Overview](infrastructure-overview.md) — Stores, routing, and i18n infrastructure
+- [Processing Overview](processing-overview.md) — Stacking, astrometry, and observation workflows
+- [App Routing](../architecture/app-routing.md) — Complete route reference
+- [Data Models](../reference/data-models.md) — Entity definitions and relationships

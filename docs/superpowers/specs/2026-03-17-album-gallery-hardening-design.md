@@ -6,9 +6,9 @@ Harden the album-related gallery experience by fixing existing defects in the al
 
 ## Problem
 
-The repository already has substantial gallery and album test coverage, but the album scope is still at risk in two places:
+The repository already has substantial gallery and album test coverage, but the album scope is still at risk in two areas:
 
-- Route logic in `src/app/(tabs)/gallery.tsx` and `src/app/album/[id].tsx` has many guarded branches and modal flows that are easy to regress.
+- Route logic in `src/app/(tabs)/gallery.tsx` and `src/app/album/[id].tsx` contains many guarded branches and modal flows that are easy to regress.
 - Several `src/components/gallery/**` components participate in album workflows, but only the most common render paths are covered today.
 
 The requested work is explicitly limited to improving the existing album pages, correcting current behavior where needed, and ensuring album-scope coverage exceeds 90%.
@@ -39,9 +39,9 @@ The requested work is explicitly limited to improving the existing album pages, 
 
 ### Out of Scope
 
-- Non-gallery routes except where they are directly used by album flows
-- Broad store, hook, or infrastructure rewrites
-- CI policy changes outside what is required to run local verification
+- Non-gallery routes except where they are directly used by album flows.
+- Broad store, hook, or infrastructure rewrites.
+- CI policy changes outside what is required to run local verification.
 
 ## Approach
 
@@ -49,9 +49,9 @@ The requested work is explicitly limited to improving the existing album pages, 
 
 Run targeted gallery and album tests first, then run a coverage pass focused on the album scope. Use the results to separate:
 
-- real production bugs
-- missing branch coverage
-- test harness gaps
+- Real production bugs.
+- Missing branch coverage.
+- Test harness gaps.
 
 This prevents speculative edits and keeps the work aligned with the user's request for minimal corrections.
 
@@ -59,12 +59,12 @@ This prevents speculative edits and keeps the work aligned with the user's reque
 
 If a targeted run shows production behavior is wrong, apply the smallest valid repair in the affected album route or gallery component. Do not refactor simply to make tests easier.
 
-Typical acceptable fixes:
+**Typical acceptable fixes:**
 
-- incorrect guarded behavior in selection mode
-- wrong close or cancel handling for album sheets or prompts
-- incorrect routing from album-related actions
-- album-specific empty-state or disabled-state regressions
+- Incorrect guarded behavior in selection mode.
+- Wrong close or cancel handling for album sheets or prompts.
+- Incorrect routing from album-related actions.
+- Album-specific empty-state or disabled-state regressions.
 
 ### 3. Fill route-level coverage first
 
@@ -75,84 +75,84 @@ Prioritize route tests for the two highest-risk screens:
 
 Route tests should isolate child complexity with mocks so assertions stay focused on route logic:
 
-- tab switching
-- branch selection
-- guarded action handling
-- album modal and sheet orchestration
-- selection reconciliation
-- compare, delete, rename, notes, export, and merge flows
+- Tab switching.
+- Branch selection.
+- Guarded action handling.
+- Album modal and sheet orchestration.
+- Selection reconciliation.
+- Compare, delete, rename, notes, export, and merge flows.
 
 ### 4. Add component tests only where coverage still misses
 
 After route coverage improves, inspect remaining album-scope coverage holes. Add or extend component tests only for components still leaving the scope under 90%.
 
-Priority order:
+**Priority order:**
 
-- album action and orchestration components
-- album summary or empty-state components
-- selection and toolbar components that affect album actions
-- thumbnail/loading components when they gate album-related branches
+1. Album action and orchestration components.
+2. Album summary or empty-state components.
+3. Selection and toolbar components that affect album actions.
+4. Thumbnail/loading components when they gate album-related branches.
 
 ### 5. Re-verify with a narrow-to-broad command chain
 
 Use a verification sequence that proves both correctness and regression safety:
 
-1. targeted album/gallery tests
-2. album-scope coverage run
-3. re-run the same failing command after each fix
-4. related wider regression command once the album scope is green
+1. Targeted album/gallery tests.
+2. Album-scope coverage run.
+3. Re-run the same failing command after each fix.
+4. Run a broader related regression command once the album scope is green.
 
 ## Units and Boundaries
 
 ### Route Layer
 
-- `src/app/(tabs)/gallery.tsx`
-  - owns top-level gallery and albums tab orchestration
-  - decides which image/albums branch renders
-  - coordinates album sheets, prompts, and route transitions
+- **`src/app/(tabs)/gallery.tsx`**
+  - Owns top-level gallery and albums tab orchestration.
+  - Decides which image/albums branch renders.
+  - Coordinates album sheets, prompts, and route transitions.
 
-- `src/app/album/[id].tsx`
-  - owns single-album detail behavior
-  - coordinates album info tab, photo tab, selection mode, prompts, and statistics
+- **`src/app/album/[id].tsx`**
+  - Owns single-album detail behavior.
+  - Coordinates album info tab, photo tab, selection mode, prompts, and statistics.
 
 ### Component Layer
 
-- `src/components/gallery/**`
-  - presentational or interaction subunits used by the route layer
-  - should be validated independently only when route-level coverage is insufficient
+- **`src/components/gallery/**`\*\*
+  - Presentational or interaction subunits used by the route layer.
+  - Should be validated independently only when route-level coverage is insufficient.
 
 ### Test Layer
 
-- route tests validate orchestration and guard paths
-- component tests validate local behavior and edge states
-- coverage scripts only provide evidence; they should not drive architectural changes
+- Route tests validate orchestration and guard paths.
+- Component tests validate local behavior and edge states.
+- Coverage scripts only provide evidence; they should not drive architectural changes.
 
 ## Error Handling and Edge Cases
 
 The design must explicitly verify the following edge cases where relevant:
 
-- empty gallery state on the images tab
-- empty album state in `album/[id]`
-- hidden or inactive sheet callbacks when no album is selected
-- compare actions with insufficient image-like selections
-- selection-mode toggles when no visible files exist
-- rename, notes, merge, export, and delete cancel paths
-- missing album or missing file targets
-- branch differences for grid, list, folder, timeline, and albums tab paths
+- Empty gallery state on the images tab.
+- Empty album state in `album/[id]`.
+- Hidden or inactive sheet callbacks when no album is selected.
+- Compare actions with insufficient image-like selections.
+- Selection-mode toggles when no visible files exist.
+- Rename, notes, merge, export, and delete cancel paths.
+- Missing album or missing file targets.
+- Branch differences for grid, list, folder, timeline, and albums tab paths.
 
 ## Testing Strategy
 
 ### Route Tests
 
-- strengthen `src/app/(tabs)/__tests__/gallery.test.tsx`
-- strengthen `src/app/album/__tests__/[id].test.tsx`
-- use child mocks to keep route assertions focused and deterministic
+- Strengthen `src/app/(tabs)/__tests__/gallery.test.tsx`.
+- Strengthen `src/app/album/__tests__/[id].test.tsx`.
+- Use child mocks to keep route assertions focused and deterministic.
 
 ### Component Tests
 
-- extend only the components that block album-scope coverage from reaching 90%
-- prefer behavior assertions over snapshots
-- cover primary interaction plus key branch states
+- Extend only the components that block album-scope coverage from reaching 90%.
+- Prefer behavior assertions over snapshots.
+- Cover primary interaction plus key branch states.
 
 ### Coverage Standard
 
@@ -162,28 +162,23 @@ Album scope is not complete until statements, branches, functions, and lines are
 
 Expected verification order:
 
-1. identify the narrowest existing commands for gallery and album tests
-2. run the targeted test files
-3. run an album-scope coverage command
-4. fix the smallest verified issue
-5. re-run the same command that failed
-6. run a broader related regression command before claiming completion
+1. Identify the narrowest existing commands for gallery and album tests.
+2. Run the targeted test files.
+3. Run an album-scope coverage command.
+4. Fix the smallest verified issue.
+5. Re-run the same command that failed.
+6. Run a broader related regression command before claiming completion.
 
 The exact final command list may adapt to repository reality, but the evidence must show the album scope passing at 90% or better.
 
 ## Risks and Mitigations
 
-- Risk: coverage is raised through low-value assertions.
-  - Mitigation: require behavior and branch assertions, not snapshot padding.
-
-- Risk: production code is refactored unnecessarily.
-  - Mitigation: only edit production code after a failing targeted check identifies a real defect.
-
-- Risk: route tests become brittle because they depend on full child rendering.
-  - Mitigation: mock child components and focus on route ownership.
-
-- Risk: unrelated repository churn interferes with the work.
-  - Mitigation: keep edits isolated to album-scope files and do not touch unrelated user changes.
+| Risk                                                                    | Mitigation                                                                         |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Coverage is raised through low-value assertions.                        | Require behavior and branch assertions, not snapshot padding.                      |
+| Production code is refactored unnecessarily.                            | Only edit production code after a failing targeted check identifies a real defect. |
+| Route tests become brittle because they depend on full child rendering. | Mock child components and focus on route ownership.                                |
+| Unrelated repository churn interferes with the work.                    | Keep edits isolated to album-scope files and do not touch unrelated user changes.  |
 
 ## Acceptance Criteria
 

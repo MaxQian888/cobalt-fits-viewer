@@ -75,3 +75,9 @@ Reference: `src/components/sessions/SessionStatsCard.tsx`, `src/components/sessi
 
 - Run: `pnpm test -- --testPathPattern="targets|sessions"` to verify target and session functionality
 - Expected: All tests pass for target detection, session auto-creation, and exposure tracking
+
+## See Also
+
+- [Target Management](../architecture/target-management.md) — Target system architecture
+- [Sessions Module](../architecture/sessions-module.md) — Session detection and logging
+- [Observation Data Models](../reference/observation-data-models.md) — Target and session type definitions

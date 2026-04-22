@@ -7,7 +7,7 @@
 
 ## 2. Core Components
 
-- `src/stores/` (18 stores): Zustand stores for state management - 14 persisted (MMKV/AsyncStorage), 4 in-memory.
+- `src/stores/` (18 stores): Zustand stores for state management — all 18 persisted with MMKV via persist middleware.
 - `src/app/` (32+ routes): File-based Expo Router 6 routing with nested layouts.
 - `src/i18n/` (locales, hooks): i18n-js configuration with useI18n hook.
 - `src/lib/storage.ts` (zustandMMKVStorage): AsyncStorage adapter for Zustand persist middleware.
@@ -17,7 +17,7 @@
 ### Store Initialization Flow
 
 - **1. Entry:** App starts at `src/app/index.tsx` which redirects to `/(tabs)`.
-- **2. Root Layout:** `src/app/_layout.tsx` imports and initializes persisted stores.
+- **2. Root Layout:** `src/app/_layout.tsx` imports and initializes providers and the onboarding gate.
 - **3. Provider Stack:** Root layout wraps with HeroUINativeProvider, FontProvider, AutoSolveProvider, AutoBackupProvider, TargetIntegrityProvider, OnboardingGate.
 - **4. Tab Navigation:** `src/app/(tabs)/_layout.tsx` renders Tab navigator with 5 tabs.
 - **5. Screen Render:** Tab screens consume stores directly (e.g., `useFitsStore`, `useGalleryStore`).
@@ -50,3 +50,9 @@
 - **Persisted vs In-Memory:** Persisted stores for user data (files, targets, sessions); in-memory for UI state that should reset on navigation (viewer settings, gallery view mode).
 - **partialize():** Persisted stores use partialize to only persist essential data, reducing storage footprint.
 - **Provider Pattern:** Root layout uses provider stack pattern to avoid prop-drilling theming, localization, and auto-features.
+
+## See Also
+
+- [App Routing](app-routing.md) — Navigation structure and layout hierarchy
+- [State Management Reference](../reference/state-management.md) — Store catalog and patterns
+- [How to Add a New Screen](../how-to/add-new-screen.md) — Creating routes with stores and i18n

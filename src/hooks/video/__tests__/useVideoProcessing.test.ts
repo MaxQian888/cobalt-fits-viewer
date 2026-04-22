@@ -157,6 +157,17 @@ jest.mock("expo-file-system", () => ({
 const imageParsePipelineMock = require("../../../lib/import/imageParsePipeline") as {
   parseImageBuffer: jest.Mock;
 };
+const mockGenerateVideoThumbnailAsync = jest.fn();
+const mockGetPersistableVideoThumbnailUri = jest.fn();
+const mockPersistGeneratedVideoThumbnailAsync = jest.fn();
+
+jest.mock("../../../lib/video/thumbnails", () => ({
+  generateVideoThumbnailAsync: (...args: unknown[]) => mockGenerateVideoThumbnailAsync(...args),
+  getPersistableVideoThumbnailUri: (...args: unknown[]) =>
+    mockGetPersistableVideoThumbnailUri(...args),
+  persistGeneratedVideoThumbnailAsync: (...args: unknown[]) =>
+    mockPersistGeneratedVideoThumbnailAsync(...args),
+}));
 
 const baseRequest: VideoProcessingRequest = {
   sourceId: "source-video",
@@ -192,6 +203,17 @@ describe("useVideoProcessing", () => {
       hevcEncoders: [],
       fallbackVideoEncoder: "h264_mediacodec",
     });
+    mockGenerateVideoThumbnailAsync.mockResolvedValue({
+      kind: "native-ref",
+      image: { native: true },
+      width: 320,
+      height: 180,
+      requestedTimeSec: 1,
+      actualTimeSec: 1,
+      backend: "expo-video",
+    });
+    mockGetPersistableVideoThumbnailUri.mockReturnValue(null);
+    mockPersistGeneratedVideoThumbnailAsync.mockResolvedValue("file:///tmp/thumb.jpg");
     useVideoTaskStore.setState({ tasks: [] });
     useFitsStore.setState({
       files: [
@@ -245,6 +267,67 @@ describe("useVideoProcessing", () => {
       .files.find((file) => file.derivedFromId === "source-video" && file.processingTag === "trim");
     expect(derived).toBeTruthy();
     expect(derived?.mediaKind).toBe("video");
+    expect(mockGenerateVideoThumbnailAsync).toHaveBeenCalledWith("file:///managed/out_1.mp4", {
+      backend: "expo-video",
+      timeMs: 1000,
+      quality: 0.8,
+    });
+    expect(mockPersistGeneratedVideoThumbnailAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to legacy file thumbnail backend when expo-video thumbnail generation fails", async () => {
+    mockGenerateVideoThumbnailAsync
+      .mockRejectedValueOnce(new Error("expo-video failed"))
+      .mockResolvedValueOnce({
+        kind: "file",
+        uri: "file:///tmp/thumb.jpg",
+        width: 320,
+        height: 180,
+        backend: "expo-video-thumbnails",
+      });
+    mockGetPersistableVideoThumbnailUri.mockReturnValueOnce("file:///tmp/thumb.jpg");
+
+    mockEngine.run.mockImplementationOnce(async () => ({
+      outputUri: "file:///cache/fallback.mp4",
+      operation: "trim",
+      sourceId: "source-video",
+      processingTag: "trim",
+    }));
+
+    const { result } = await renderReadyHook();
+    await act(async () => {
+      result.current.enqueueProcessingTask(baseRequest);
+    });
+
+    await waitFor(() => {
+      expect(
+        useFitsStore
+          .getState()
+          .files.find(
+            (file) => file.derivedFromId === "source-video" && file.processingTag === "trim",
+          ),
+      ).toBeTruthy();
+    });
+
+    expect(mockGenerateVideoThumbnailAsync).toHaveBeenNthCalledWith(
+      1,
+      "file:///managed/out_1.mp4",
+      {
+        backend: "expo-video",
+        timeMs: 1000,
+        quality: 0.8,
+      },
+    );
+    expect(mockGenerateVideoThumbnailAsync).toHaveBeenNthCalledWith(
+      2,
+      "file:///managed/out_1.mp4",
+      {
+        backend: "expo-video-thumbnails",
+        timeMs: 1000,
+        quality: 0.8,
+      },
+    );
+    expect(mockPersistGeneratedVideoThumbnailAsync).not.toHaveBeenCalled();
   });
 
   it("cancels running task", async () => {

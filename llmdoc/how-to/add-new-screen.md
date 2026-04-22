@@ -23,3 +23,9 @@ A concise guide for adding a new screen to the application using Expo Router, Zu
    ```
 
 6. **Verify:** Run `pnpm typecheck` and ensure no errors. Test navigation to the new route.
+
+## See Also
+
+- [App Routing](../architecture/app-routing.md) — Complete routing architecture
+- [Add a Translation](add-translation.md) — Adding i18n keys for the new screen
+- [State Management Reference](../reference/state-management.md) — Store patterns and catalog

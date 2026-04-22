@@ -7,6 +7,7 @@ import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Surface } from "heroui-native";
 import type { AstrometryAnnotation } from "../../lib/astrometry/types";
+import { useI18n } from "../../i18n/useI18n";
 import {
   ANNOTATION_TYPE_COLORS,
   ANNOTATION_TYPE_LABELS,
@@ -29,8 +30,9 @@ export function AnnotationDetailSheet({
   calibration,
   onClose,
 }: AnnotationDetailSheetProps) {
+  const { t } = useI18n();
   const typeColor = ANNOTATION_TYPE_COLORS[annotation.type] ?? ANNOTATION_TYPE_COLORS.other;
-  const typeLabel = ANNOTATION_TYPE_LABELS[annotation.type] ?? "Unknown";
+  const typeLabel = ANNOTATION_TYPE_LABELS[annotation.type] ?? t("common.unknown");
   const radec = pixelToRaDec(annotation.pixelx, annotation.pixely, calibration);
 
   return (
@@ -71,7 +73,7 @@ export function AnnotationDetailSheet({
       <View className="gap-1">
         {radec && (
           <View className="flex-row justify-between">
-            <Text className="text-[10px] text-muted">RA / Dec</Text>
+            <Text className="text-[10px] text-muted">{t("astrometry.raDec")}</Text>
             <Text className="text-[10px] text-foreground font-mono">
               {formatRaFromDeg(radec.ra)} {formatDecFromDeg(radec.dec)}
             </Text>
@@ -79,7 +81,7 @@ export function AnnotationDetailSheet({
         )}
 
         <View className="flex-row justify-between">
-          <Text className="text-[10px] text-muted">Pixel</Text>
+          <Text className="text-[10px] text-muted">{t("astrometry.pixel")}</Text>
           <Text className="text-[10px] text-foreground font-mono">
             ({Math.round(annotation.pixelx)}, {Math.round(annotation.pixely)})
           </Text>
@@ -87,7 +89,7 @@ export function AnnotationDetailSheet({
 
         {annotation.vmag != null && (
           <View className="flex-row justify-between">
-            <Text className="text-[10px] text-muted">Magnitude</Text>
+            <Text className="text-[10px] text-muted">{t("astrometry.magnitude")}</Text>
             <Text className="text-[10px] text-foreground font-mono">
               {annotation.vmag.toFixed(2)} mag
             </Text>
@@ -96,7 +98,7 @@ export function AnnotationDetailSheet({
 
         {annotation.radius != null && (
           <View className="flex-row justify-between">
-            <Text className="text-[10px] text-muted">Radius</Text>
+            <Text className="text-[10px] text-muted">{t("astrometry.radius")}</Text>
             <Text className="text-[10px] text-foreground font-mono">
               {annotation.radius.toFixed(1)} px
             </Text>

@@ -319,7 +319,7 @@ export function parseRasterFromBuffer(buffer: ArrayBuffer): RasterDecodeResult {
     throw new Error("Unsupported raster image format");
   }
 
-  const source = image.makeNonTextureImage();
+  const source = image.makeNonTextureImage() ?? image;
   const width = source.width();
   const height = source.height();
   if (width <= 0 || height <= 0) {

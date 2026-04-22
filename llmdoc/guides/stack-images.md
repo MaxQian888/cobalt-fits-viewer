@@ -103,3 +103,9 @@ Reference: `src/lib/stacking/starAnnotationLinkage.ts:10-50` (buildManualTransfo
 
 - Run: `pnpm test -- --testPathPattern="stacking"` to verify stacking functionality
 - Expected: Tests pass for alignment, calibration, and stacking algorithms
+
+## See Also
+
+- [Stacking Module](../architecture/stacking-module.md) — Architecture of the stacking pipeline
+- [Processing Overview](../overview/processing-overview.md) — How stacking fits into the processing workflow
+- [Observation Data Models](../reference/observation-data-models.md) — StackingRecipe and related types

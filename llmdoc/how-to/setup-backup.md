@@ -23,3 +23,8 @@ A step-by-step guide for configuring cloud backup in the Cobalt FITS Viewer.
 2. Use `lanTransfer.ts` for LAN-based transfers to another device.
 
 **Verify Task Completion:** Check backup history log and confirm files exist in cloud provider's appDataFolder (or custom path).
+
+## See Also
+
+- [Utilities Overview](../overview/utilities-overview.md) — Backup subsystem overview
+- [Export Formats Reference](../reference/export-formats.md) — Export formats that feed into backup scope

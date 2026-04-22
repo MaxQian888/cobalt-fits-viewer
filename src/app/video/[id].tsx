@@ -33,9 +33,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHapticFeedback } from "../../hooks/common/useHapticFeedback";
 import { useScreenOrientation } from "../../hooks/common/useScreenOrientation";
 import { useVideoKeyboard } from "../../hooks/video/useVideoKeyboard";
-import * as VideoThumbnails from "expo-video-thumbnails";
 import { saveThumbnailFromExternalUri } from "../../lib/gallery/thumbnailWorkflow";
 import { shouldUseLandscapeSplitPane } from "../../lib/layout/landscapeRules";
+import {
+  generateVideoThumbnailAsync,
+  getPersistableVideoThumbnailUri,
+  persistGeneratedVideoThumbnailAsync,
+} from "../../lib/video/thumbnails";
 
 function toMediaExportFormat(
   format?: string,
@@ -495,20 +499,39 @@ export default function VideoDetailScreen() {
 
   const handleSetThumbnail = useCallback(async () => {
     if (!file || !isVideo) return;
+    const timeMs = Math.round(currentTimeSec * 1000);
     try {
-      const timeMs = Math.round(currentTimeSec * 1000);
-      const thumb = await VideoThumbnails.getThumbnailAsync(file.filepath, {
-        time: timeMs,
+      const thumb = await generateVideoThumbnailAsync(file.filepath, {
+        backend: "expo-video",
+        timeMs,
         quality: 0.8,
       });
-      const newUri = saveThumbnailFromExternalUri(file.id, thumb.uri);
+      const persistableUri =
+        getPersistableVideoThumbnailUri(thumb) ??
+        (thumb.kind === "native-ref" ? await persistGeneratedVideoThumbnailAsync(thumb) : null);
+      const newUri = persistableUri ? saveThumbnailFromExternalUri(file.id, persistableUri) : null;
       updateFile(file.id, {
         thumbnailAtMs: timeMs,
         ...(newUri ? { thumbnailUri: newUri } : {}),
       });
       toast.show({ variant: "success", label: t("settings.videoThumbnailUpdated") });
     } catch {
-      toast.show({ variant: "danger", label: t("settings.videoThumbnailError") });
+      try {
+        const fallbackThumb = await generateVideoThumbnailAsync(file.filepath, {
+          backend: "expo-video-thumbnails",
+          timeMs,
+          quality: 0.8,
+        });
+        const fallbackUri = getPersistableVideoThumbnailUri(fallbackThumb);
+        const newUri = fallbackUri ? saveThumbnailFromExternalUri(file.id, fallbackUri) : null;
+        updateFile(file.id, {
+          thumbnailAtMs: timeMs,
+          ...(newUri ? { thumbnailUri: newUri } : {}),
+        });
+        toast.show({ variant: "success", label: t("settings.videoThumbnailUpdated") });
+      } catch {
+        toast.show({ variant: "danger", label: t("settings.videoThumbnailError") });
+      }
     }
   }, [file, isVideo, currentTimeSec, updateFile, t, toast]);
 

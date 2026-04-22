@@ -6,8 +6,12 @@
 import { Platform } from "react-native";
 import { Paths, File, Directory } from "expo-file-system";
 import { Skia, AlphaType, ColorType, ImageFormat } from "@shopify/react-native-skia";
-import * as VideoThumbnails from "expo-video-thumbnails";
 import { LOG_TAGS, Logger } from "../logger";
+import {
+  generateVideoThumbnailAsync,
+  getPersistableVideoThumbnailUri,
+  persistGeneratedVideoThumbnailAsync,
+} from "../video/thumbnails";
 
 const THUMBNAIL_SUBDIR = "thumbnails";
 const MAX_RETRIES = 2;
@@ -271,12 +275,31 @@ export async function generateVideoThumbnailToCache(
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const result = await VideoThumbnails.getThumbnailAsync(filepath, {
-        time: Math.max(0, Math.round(timeMs)),
+      const result = await generateVideoThumbnailAsync(filepath, {
+        backend: "expo-video",
+        timeMs: Math.max(0, Math.round(timeMs)),
         quality: Math.min(1, Math.max(0.1, qualityPercent / 100)),
       });
-      return copyThumbnailToCache(fileId, result.uri);
+      const persistableUri =
+        getPersistableVideoThumbnailUri(result) ??
+        (result.kind === "native-ref" ? await persistGeneratedVideoThumbnailAsync(result) : null);
+      if (!persistableUri) return null;
+      return copyThumbnailToCache(fileId, persistableUri);
     } catch (error) {
+      try {
+        const fallbackResult = await generateVideoThumbnailAsync(filepath, {
+          backend: "expo-video-thumbnails",
+          timeMs: Math.max(0, Math.round(timeMs)),
+          quality: Math.min(1, Math.max(0.1, qualityPercent / 100)),
+        });
+        const fallbackUri = getPersistableVideoThumbnailUri(fallbackResult);
+        if (fallbackUri) {
+          return copyThumbnailToCache(fileId, fallbackUri);
+        }
+      } catch {
+        // fall through to retry / final warning
+      }
+
       if (attempt < MAX_RETRIES) {
         Logger.debug(
           LOG_TAGS.Thumbnail,

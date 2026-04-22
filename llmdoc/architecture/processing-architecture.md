@@ -102,3 +102,11 @@ Targets <--targetRefs--> Sessions <--sessionId--> FITS Files
 - `ObservationSession.targetRefs[]`: References to targets
 - `ObservationSession.imageIds[]`: References to FITS files
 - Astrometry results sync to targets via `syncToTarget.ts`
+
+## See Also
+
+- [Target Management](target-management.md) — Target tracking and coordinate handling
+- [Sessions Module](sessions-module.md) — Observation session logging
+- [Stacking Module](stacking-module.md) — Image alignment and stacking algorithms
+- [Astrometry Module](astrometry-module.md) — Plate solving and WCS export
+- [Observation Data Models](../reference/observation-data-models.md) — Complete type reference

@@ -425,7 +425,7 @@ export const ViewerControls = memo(function ViewerControls({
                       style={!selectable ? { opacity: 0.5 } : undefined}
                     >
                       <Chip.Label className="text-[9px]">
-                        #{hdu.index} {hdu.type ?? "Unknown"}
+                        #{hdu.index} {hdu.type ?? t("common.unknown")}
                       </Chip.Label>
                     </Chip>
                   );

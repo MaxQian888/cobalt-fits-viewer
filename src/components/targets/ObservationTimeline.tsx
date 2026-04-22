@@ -20,8 +20,9 @@ interface DayGroup {
 export function ObservationTimeline({ files, grouping = "day" }: ObservationTimelineProps) {
   const { t } = useI18n();
   const mutedColor = useThemeColor("muted");
+  const unknownLabel = t("common.unknown");
 
-  const groups = groupByPeriod(files, grouping);
+  const groups = groupByPeriod(files, grouping, unknownLabel);
 
   if (groups.length === 0) return null;
 
@@ -91,10 +92,14 @@ export function ObservationTimeline({ files, grouping = "day" }: ObservationTime
   );
 }
 
-function getDateKey(dateObs: string | undefined, grouping: "day" | "week" | "month") {
-  if (!dateObs) return "Unknown";
+function getDateKey(
+  dateObs: string | undefined,
+  grouping: "day" | "week" | "month",
+  unknownLabel: string,
+) {
+  if (!dateObs) return unknownLabel;
   const date = new Date(dateObs);
-  if (Number.isNaN(date.getTime())) return "Unknown";
+  if (Number.isNaN(date.getTime())) return unknownLabel;
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
@@ -110,11 +115,15 @@ function getDateKey(dateObs: string | undefined, grouping: "day" | "week" | "mon
   return `${year}-W${String(week).padStart(2, "0")}`;
 }
 
-function groupByPeriod(files: FitsMetadata[], grouping: "day" | "week" | "month"): DayGroup[] {
+function groupByPeriod(
+  files: FitsMetadata[],
+  grouping: "day" | "week" | "month",
+  unknownLabel: string,
+): DayGroup[] {
   const map = new Map<string, FitsMetadata[]>();
 
   for (const file of files) {
-    const date = getDateKey(file.dateObs, grouping);
+    const date = getDateKey(file.dateObs, grouping, unknownLabel);
     if (!map.has(date)) map.set(date, []);
     map.get(date)!.push(file);
   }
@@ -125,7 +134,7 @@ function groupByPeriod(files: FitsMetadata[], grouping: "day" | "week" | "month"
     const filterCounts: Record<string, number> = {};
     for (const f of dayFiles) {
       totalExposure += f.exptime ?? 0;
-      const filter = f.filter ?? "Unknown";
+      const filter = f.filter ?? unknownLabel;
       filterCounts[filter] = (filterCounts[filter] ?? 0) + 1;
     }
     groups.push({ date, files: dayFiles, totalExposure, filterCounts });

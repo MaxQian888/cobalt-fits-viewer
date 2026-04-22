@@ -9,6 +9,10 @@ let lastVideoKeyboardHandlers: {
 } | null = null;
 
 const mockEnterFullscreen = jest.fn().mockResolvedValue(undefined);
+const mockGenerateVideoThumbnailAsync = jest.fn();
+const mockGetPersistableVideoThumbnailUri = jest.fn();
+const mockPersistGeneratedVideoThumbnailAsync = jest.fn();
+const mockSaveThumbnailFromExternalUri = jest.fn();
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -147,6 +151,18 @@ jest.mock("../../../hooks/video/useVideoKeyboard", () => ({
   },
 }));
 
+jest.mock("../../../lib/video/thumbnails", () => ({
+  generateVideoThumbnailAsync: (...args: unknown[]) => mockGenerateVideoThumbnailAsync(...args),
+  getPersistableVideoThumbnailUri: (...args: unknown[]) =>
+    mockGetPersistableVideoThumbnailUri(...args),
+  persistGeneratedVideoThumbnailAsync: (...args: unknown[]) =>
+    mockPersistGeneratedVideoThumbnailAsync(...args),
+}));
+
+jest.mock("../../../lib/gallery/thumbnailWorkflow", () => ({
+  saveThumbnailFromExternalUri: (...args: unknown[]) => mockSaveThumbnailFromExternalUri(...args),
+}));
+
 jest.mock("expo-video", () => {
   const React = require("react");
   const { View } = require("react-native");
@@ -222,6 +238,9 @@ jest.mock("../../../i18n/useI18n", () => ({
         "settings.videoUnmuteLabel": "Unmute",
         "settings.videoFullscreenLabel": "Fullscreen",
         "settings.videoPipLabel": "Picture in Picture",
+        "settings.videoSetThumbnail": "Set Thumbnail",
+        "settings.videoThumbnailUpdated": "Thumbnail updated.",
+        "settings.videoThumbnailError": "Unable to update thumbnail.",
       };
       const result = map[key];
       if (!result) return key;
@@ -251,6 +270,18 @@ describe("/video/[id]", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     lastVideoKeyboardHandlers = null;
+    mockGenerateVideoThumbnailAsync.mockResolvedValue({
+      kind: "native-ref",
+      image: { native: true },
+      width: 640,
+      height: 360,
+      requestedTimeSec: 1.5,
+      actualTimeSec: 1.48,
+      backend: "expo-video",
+    });
+    mockGetPersistableVideoThumbnailUri.mockReturnValue(null);
+    mockPersistGeneratedVideoThumbnailAsync.mockResolvedValue("file:///tmp/generated-thumb.jpg");
+    mockSaveThumbnailFromExternalUri.mockReturnValue("file:///thumb/generated-thumb.jpg");
     mockPlayer.muted = false;
     mockPlayer.loop = false;
     mockPlayer.volume = 1;
@@ -439,5 +470,82 @@ describe("/video/[id]", () => {
         }),
       );
     });
+  });
+
+  it("uses expo-video thumbnail bridge when setting a manual thumbnail", async () => {
+    const { toast } = require("heroui-native").useToast();
+    toast.show.mockClear();
+
+    render(<VideoDetailScreen />);
+    fireEvent.press(screen.getByText("Set Thumbnail"));
+
+    await waitFor(() => {
+      expect(mockGenerateVideoThumbnailAsync).toHaveBeenCalledWith("file:///capture.mp4", {
+        backend: "expo-video",
+        timeMs: 0,
+        quality: 0.8,
+      });
+    });
+    expect(mockPersistGeneratedVideoThumbnailAsync).toHaveBeenCalledTimes(1);
+    expect(mockSaveThumbnailFromExternalUri).toHaveBeenCalledWith(
+      "video-1",
+      "file:///tmp/generated-thumb.jpg",
+    );
+    expect(useFitsStore.getState().getFileById("video-1")?.thumbnailUri).toBe(
+      "file:///thumb/generated-thumb.jpg",
+    );
+    expect(toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: "success",
+        label: "Thumbnail updated.",
+      }),
+    );
+  });
+
+  it("falls back to legacy thumbnail backend when expo-video thumbnail generation fails", async () => {
+    const { toast } = require("heroui-native").useToast();
+    toast.show.mockClear();
+
+    mockGenerateVideoThumbnailAsync
+      .mockRejectedValueOnce(new Error("expo-video failed"))
+      .mockResolvedValueOnce({
+        kind: "file",
+        uri: "file:///tmp/fallback-thumb.jpg",
+        width: 640,
+        height: 360,
+        backend: "expo-video-thumbnails",
+      });
+    mockGetPersistableVideoThumbnailUri.mockReturnValueOnce("file:///tmp/fallback-thumb.jpg");
+    mockSaveThumbnailFromExternalUri.mockReturnValueOnce("file:///thumb/fallback-thumb.jpg");
+
+    render(<VideoDetailScreen />);
+    fireEvent.press(screen.getByText("Set Thumbnail"));
+
+    await waitFor(() => {
+      expect(mockGenerateVideoThumbnailAsync).toHaveBeenNthCalledWith(1, "file:///capture.mp4", {
+        backend: "expo-video",
+        timeMs: 0,
+        quality: 0.8,
+      });
+    });
+    expect(mockGenerateVideoThumbnailAsync).toHaveBeenNthCalledWith(2, "file:///capture.mp4", {
+      backend: "expo-video-thumbnails",
+      timeMs: 0,
+      quality: 0.8,
+    });
+    expect(mockPersistGeneratedVideoThumbnailAsync).not.toHaveBeenCalled();
+    expect(mockSaveThumbnailFromExternalUri).toHaveBeenCalledWith(
+      "video-1",
+      "file:///tmp/fallback-thumb.jpg",
+    );
+    expect(useFitsStore.getState().getFileById("video-1")?.thumbnailUri).toBe(
+      "file:///thumb/fallback-thumb.jpg",
+    );
+    expect(toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: "success",
+        label: "Thumbnail updated.",
+      }),
+    );
   });
 });

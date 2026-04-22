@@ -41,6 +41,8 @@ describe("ImageInfoMetricsCard", () => {
 
     expect(getByText("viewer.globalStats")).toBeTruthy();
     expect(getByText("viewer.histogram")).toBeTruthy();
+    expect(getByText(/viewer\.statMin/)).toBeTruthy();
+    expect(getByText(/viewer\.statMean/)).toBeTruthy();
     expect(getByText("1200×800×3")).toBeTruthy();
     expect(getByText("BITPIX 16")).toBeTruthy();
     expect(getByText("viewer.hdu 2")).toBeTruthy();
@@ -53,6 +55,8 @@ describe("ImageInfoMetricsCard", () => {
     );
 
     expect(getByText("viewer.regionStats (64×32)")).toBeTruthy();
+    expect(getByText(/viewer\.statMedian/)).toBeTruthy();
+    expect(getByText(/viewer\.statStd/)).toBeTruthy();
   });
 
   it("renders approximate marker", () => {

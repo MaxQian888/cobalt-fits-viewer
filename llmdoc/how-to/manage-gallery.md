@@ -112,3 +112,9 @@ Run gallery tests:
 ```bash
 pnpm test -- --testPathPattern="gallery|album"
 ```
+
+## See Also
+
+- [Gallery & Albums Architecture](../architecture/gallery-albums.md) — Album management internals
+- [Core Viewing Overview](../overview/core-viewing-overview.md) — Gallery in the viewing pipeline
+- [FITS Data Models](../reference/fits-data-models.md) — Album and SmartAlbumRule types

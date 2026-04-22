@@ -10,6 +10,9 @@ const mockLogger = {
 
 const mockSkiaFromBytes = jest.fn();
 const mockSkiaMakeImage = jest.fn();
+const mockGenerateVideoThumbnailAsync = jest.fn();
+const mockGetPersistableVideoThumbnailUri = jest.fn();
+const mockPersistGeneratedVideoThumbnailAsync = jest.fn();
 
 function mockNormalize(base: string, child?: string): string {
   const joined = child ? `${base}/${child}` : base;
@@ -131,6 +134,14 @@ function loadThumbnailCacheModule() {
       },
     };
   });
+
+  jest.doMock("../../video/thumbnails", () => ({
+    generateVideoThumbnailAsync: (...args: unknown[]) => mockGenerateVideoThumbnailAsync(...args),
+    getPersistableVideoThumbnailUri: (...args: unknown[]) =>
+      mockGetPersistableVideoThumbnailUri(...args),
+    persistGeneratedVideoThumbnailAsync: (...args: unknown[]) =>
+      mockPersistGeneratedVideoThumbnailAsync(...args),
+  }));
 
   return require("../thumbnailCache") as {
     ensureThumbnailDir: () => void;
@@ -353,6 +364,74 @@ describe("thumbnailCache", () => {
     const result = mod.copyThumbnailToCache("vid-3", "/tmp/new_thumb.jpg");
 
     expect(result).toBe("/cache/thumbnails/vid-3.jpg");
+  });
+
+  it("prefers expo-video backend and persists native-ref thumbnails before copying to cache", async () => {
+    const mod = loadThumbnailCacheModule();
+
+    mockGenerateVideoThumbnailAsync.mockResolvedValue({
+      kind: "native-ref",
+      image: { native: true },
+      width: 640,
+      height: 360,
+      requestedTimeSec: 1.5,
+      actualTimeSec: 1.48,
+      backend: "expo-video",
+    });
+    mockGetPersistableVideoThumbnailUri.mockReturnValue(null);
+    mockPersistGeneratedVideoThumbnailAsync.mockResolvedValue("file:///tmp/native-thumb.jpg");
+    mockFiles.set("file:/tmp/native-thumb.jpg", new Uint8Array([7, 8, 9]));
+
+    const result = await mod.generateVideoThumbnailToCache(
+      "vid-native",
+      "file:///movie.mp4",
+      1500,
+      80,
+    );
+
+    expect(mockGenerateVideoThumbnailAsync).toHaveBeenCalledWith("file:///movie.mp4", {
+      backend: "expo-video",
+      timeMs: 1500,
+      quality: 0.8,
+    });
+    expect(mockPersistGeneratedVideoThumbnailAsync).toHaveBeenCalledTimes(1);
+    expect(result).toBe("/cache/thumbnails/vid-native.jpg");
+  });
+
+  it("falls back to expo-video-thumbnails backend when expo-video path throws", async () => {
+    const mod = loadThumbnailCacheModule();
+
+    mockGenerateVideoThumbnailAsync
+      .mockRejectedValueOnce(new Error("native backend failed"))
+      .mockResolvedValueOnce({
+        kind: "file",
+        uri: "file:///tmp/fallback-thumb.jpg",
+        width: 640,
+        height: 360,
+        backend: "expo-video-thumbnails",
+      });
+    mockGetPersistableVideoThumbnailUri.mockReturnValueOnce("file:///tmp/fallback-thumb.jpg");
+    mockFiles.set("file:/tmp/fallback-thumb.jpg", new Uint8Array([4, 5, 6]));
+
+    const result = await mod.generateVideoThumbnailToCache(
+      "vid-fallback",
+      "file:///movie.mp4",
+      1500,
+      80,
+    );
+
+    expect(mockGenerateVideoThumbnailAsync).toHaveBeenNthCalledWith(1, "file:///movie.mp4", {
+      backend: "expo-video",
+      timeMs: 1500,
+      quality: 0.8,
+    });
+    expect(mockGenerateVideoThumbnailAsync).toHaveBeenNthCalledWith(2, "file:///movie.mp4", {
+      backend: "expo-video-thumbnails",
+      timeMs: 1500,
+      quality: 0.8,
+    });
+    expect(result).toBe("/cache/thumbnails/vid-fallback.jpg");
+    expect(mockPersistGeneratedVideoThumbnailAsync).not.toHaveBeenCalled();
   });
 
   it("resolves http thumbnailUri without checking file existence", () => {

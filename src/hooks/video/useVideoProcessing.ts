@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
-import * as VideoThumbnails from "expo-video-thumbnails";
 import { isRunningInExpoGo } from "expo";
 import { File } from "expo-file-system";
 import { useVideoTaskStore } from "../../stores/processing/useVideoTaskStore";
@@ -24,6 +23,11 @@ import { estimateOutputSizeBytes } from "../../lib/video/format";
 import { parseImageBuffer } from "../../lib/import/imageParsePipeline";
 import type { FitsMetadata } from "../../lib/fits/types";
 import { useI18n } from "../../i18n/useI18n";
+import {
+  generateVideoThumbnailAsync,
+  getPersistableVideoThumbnailUri,
+  persistGeneratedVideoThumbnailAsync,
+} from "../../lib/video/thumbnails";
 
 function deriveOutputEntries(taskOutput: string, extraOutputs?: string[]): string[] {
   return [taskOutput, ...(extraOutputs ?? [])];
@@ -203,13 +207,33 @@ export function useVideoProcessing() {
 
         if (Platform.OS !== "web") {
           try {
-            const thumb = await VideoThumbnails.getThumbnailAsync(importedFile.uri, {
-              time: Math.max(0, source?.thumbnailAtMs ?? 1000),
+            const thumb = await generateVideoThumbnailAsync(importedFile.uri, {
+              backend: "expo-video",
+              timeMs: Math.max(0, source?.thumbnailAtMs ?? 1000),
               quality: 0.8,
             });
-            thumbnailUri = saveThumbnailFromExternalUri(fileId, thumb.uri) ?? undefined;
+            const thumbUri =
+              getPersistableVideoThumbnailUri(thumb) ??
+              (thumb.kind === "native-ref"
+                ? await persistGeneratedVideoThumbnailAsync(thumb)
+                : null);
+            if (thumbUri) {
+              thumbnailUri = saveThumbnailFromExternalUri(fileId, thumbUri) ?? undefined;
+            }
           } catch {
-            // ignore thumbnail failures
+            try {
+              const fallbackThumb = await generateVideoThumbnailAsync(importedFile.uri, {
+                backend: "expo-video-thumbnails",
+                timeMs: Math.max(0, source?.thumbnailAtMs ?? 1000),
+                quality: 0.8,
+              });
+              const fallbackUri = getPersistableVideoThumbnailUri(fallbackThumb);
+              if (fallbackUri) {
+                thumbnailUri = saveThumbnailFromExternalUri(fileId, fallbackUri) ?? undefined;
+              }
+            } catch {
+              // ignore thumbnail failures
+            }
           }
         }
 
