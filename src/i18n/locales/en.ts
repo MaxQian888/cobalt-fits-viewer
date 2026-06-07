@@ -274,6 +274,8 @@ export default {
     thumbnailStageLoading: "Downloading",
     thumbnailStageDecoding: "Decoding",
     thumbnailStageError: "Load failed",
+    thumbnailFailed: "Couldn't load",
+    thumbnailRetry: "Tap to retry",
     frameTypes: {
       light: "Light",
       dark: "Dark",

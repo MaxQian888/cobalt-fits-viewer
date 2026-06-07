@@ -1,5 +1,6 @@
 import type { FitsMetadata } from "../../fits/types";
 import {
+  demoteThumbnailRequest,
   enqueueThumbnailRegeneration,
   getThumbnailSchedulerMetrics,
   resetThumbnailSchedulerForTests,
@@ -235,6 +236,138 @@ describe("thumbnailScheduler", () => {
     const third = await enqueueThumbnailRegeneration(file, { priority: "visible" });
     expect(third.uri).toBe("file:///retry.jpg");
     expect(runCount).toBe(2);
+  });
+
+  it("demotes a queued request so other queued work dispatches first", async () => {
+    setThumbnailSchedulerConfig({
+      maxConcurrent: 1,
+      maxHeavyConcurrent: 1,
+    });
+
+    const started: string[] = [];
+    const resolvers = new Map<string, (value: { fileId: string; uri: string | null }) => void>();
+    setThumbnailSchedulerExecutorForTests(
+      (file) =>
+        new Promise((resolve) => {
+          started.push(file.id);
+          resolvers.set(file.id, resolve);
+        }),
+    );
+
+    const running = enqueueThumbnailRegeneration(makeFile("running"), { priority: "background" });
+    const a = enqueueThumbnailRegeneration(makeFile("a"), { priority: "visible" });
+    const b = enqueueThumbnailRegeneration(makeFile("b"), { priority: "nearby" });
+
+    // "a" left the viewport — demote below "b".
+    demoteThumbnailRequest("a", "background");
+
+    resolvers.get("running")?.({ fileId: "running", uri: "file:///running.jpg" });
+    await running;
+    await flushMicrotasks();
+
+    expect(started).toEqual(["running", "b"]);
+
+    resolvers.get("b")?.({ fileId: "b", uri: "file:///b.jpg" });
+    await b;
+    await flushMicrotasks();
+
+    expect(started).toEqual(["running", "b", "a"]);
+    resolvers.get("a")?.({ fileId: "a", uri: "file:///a.jpg" });
+    await a;
+  });
+
+  it("demotion never affects running requests and never raises priority", async () => {
+    setThumbnailSchedulerConfig({
+      maxConcurrent: 1,
+      maxHeavyConcurrent: 1,
+    });
+
+    const started: string[] = [];
+    const resolvers = new Map<string, (value: { fileId: string; uri: string | null }) => void>();
+    setThumbnailSchedulerExecutorForTests(
+      (file) =>
+        new Promise((resolve) => {
+          started.push(file.id);
+          resolvers.set(file.id, resolve);
+        }),
+    );
+
+    const running = enqueueThumbnailRegeneration(makeFile("running"), { priority: "visible" });
+    const queuedBg = enqueueThumbnailRegeneration(makeFile("bg"), { priority: "background" });
+    const queuedVis = enqueueThumbnailRegeneration(makeFile("vis"), { priority: "visible" });
+
+    // No-op: running task can't be demoted; "demoting" background → visible is a raise.
+    demoteThumbnailRequest("running", "background");
+    demoteThumbnailRequest("bg", "visible");
+
+    resolvers.get("running")?.({ fileId: "running", uri: "file:///running.jpg" });
+    await running;
+    await flushMicrotasks();
+
+    // visible still dispatches before background
+    expect(started).toEqual(["running", "vis"]);
+
+    resolvers.get("vis")?.({ fileId: "vis", uri: "file:///vis.jpg" });
+    await queuedVis;
+    await flushMicrotasks();
+    resolvers.get("bg")?.({ fileId: "bg", uri: "file:///bg.jpg" });
+    await queuedBg;
+  });
+
+  it("uses a short cooldown for io failures and the full cooldown for corrupt files", async () => {
+    setThumbnailSchedulerConfig({ failureCooldownMs: 60_000 });
+    const now = { value: 100_000 };
+    jest.spyOn(Date, "now").mockImplementation(() => now.value);
+
+    let runCount = 0;
+    let nextResult: { uri: string | null; reason?: "io" | "corrupt" } = {
+      uri: null,
+      reason: "io",
+    };
+    setThumbnailSchedulerExecutorForTests(async (file) => {
+      runCount += 1;
+      return { fileId: file.id, ...nextResult };
+    });
+
+    const file = makeFile("flaky");
+
+    // io failure → short (5s) cooldown
+    await enqueueThumbnailRegeneration(file, { priority: "visible" });
+    expect(runCount).toBe(1);
+    await flushMicrotasks();
+
+    now.value += 2_000;
+    await enqueueThumbnailRegeneration(file, { priority: "visible" });
+    expect(runCount).toBe(1); // still cooling down
+
+    now.value += 4_000; // 6s since failure > 5s io cooldown
+    nextResult = { uri: null, reason: "corrupt" };
+    await enqueueThumbnailRegeneration(file, { priority: "visible" });
+    expect(runCount).toBe(2);
+    await flushMicrotasks();
+
+    // corrupt failure → full 60s cooldown
+    now.value += 30_000;
+    await enqueueThumbnailRegeneration(file, { priority: "visible" });
+    expect(runCount).toBe(2);
+
+    now.value += 31_000;
+    nextResult = { uri: "file:///flaky.jpg" };
+    const final = await enqueueThumbnailRegeneration(file, { priority: "visible" });
+    expect(runCount).toBe(3);
+    expect(final.uri).toBe("file:///flaky.jpg");
+  });
+
+  it("propagates the generator failure reason through the resolved result", async () => {
+    setThumbnailSchedulerExecutorForTests(async (file) => ({
+      fileId: file.id,
+      uri: null,
+      reason: "corrupt",
+    }));
+
+    const result = await enqueueThumbnailRegeneration(makeFile("bad"), { priority: "visible" });
+    expect(result.uri).toBeNull();
+    expect(result.reason).toBe("corrupt");
   });
 
   it("exposes queue and lifecycle metrics", async () => {

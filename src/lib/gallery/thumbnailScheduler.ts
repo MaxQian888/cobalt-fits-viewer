@@ -1,7 +1,7 @@
 import { LOG_TAGS, Logger } from "../logger";
 import type { FitsMetadata } from "../fits/types";
 import { resolveThumbnailUri } from "./thumbnailCache";
-import { regenerateFileThumbnail } from "./thumbnailGenerator";
+import { regenerateFileThumbnail, type ThumbnailFailureReason } from "./thumbnailGenerator";
 
 export type ThumbnailRequestPriority = "visible" | "nearby" | "background";
 
@@ -32,7 +32,11 @@ export interface ThumbnailSchedulerMetrics {
   cooldownSkipCount: number;
 }
 
-type ThumbnailGenerationResult = { fileId: string; uri: string | null };
+type ThumbnailGenerationResult = {
+  fileId: string;
+  uri: string | null;
+  reason?: ThumbnailFailureReason;
+};
 type ThumbnailGenerationExecutor = (file: FitsMetadata) => Promise<ThumbnailGenerationResult>;
 type RequestStatus = "queued" | "running";
 
@@ -67,6 +71,9 @@ const DEFAULT_CONFIG: ThumbnailSchedulerConfig = {
   failureCooldownMs: 60_000,
 };
 
+// 瞬时（io）失败用短冷却，损坏（corrupt）文件用完整冷却。
+const TRANSIENT_FAILURE_COOLDOWN_MS = 5_000;
+
 let config: ThumbnailSchedulerConfig = { ...DEFAULT_CONFIG };
 let executor: ThumbnailGenerationExecutor = regenerateFileThumbnail;
 
@@ -77,7 +84,7 @@ const queues: Record<ThumbnailRequestPriority, string[]> = {
 };
 const requests = new Map<string, QueuedThumbnailRequest>();
 const inFlight = new Map<string, Promise<ThumbnailGenerationResult>>();
-const failedAt = new Map<string, number>();
+const failedAt = new Map<string, { at: number; reason?: ThumbnailFailureReason }>();
 
 let activeCount = 0;
 let activeHeavyCount = 0;
@@ -166,9 +173,13 @@ function shouldSkipByCooldown(
   now: number,
 ): boolean {
   if (bypassCooldown) return false;
-  const lastFailedAt = failedAt.get(fileId);
-  if (typeof lastFailedAt !== "number") return false;
-  return now - lastFailedAt < config.failureCooldownMs;
+  const entry = failedAt.get(fileId);
+  if (!entry) return false;
+  const cooldownMs =
+    entry.reason === "corrupt"
+      ? config.failureCooldownMs
+      : Math.min(config.failureCooldownMs, TRANSIENT_FAILURE_COOLDOWN_MS);
+  return now - entry.at < cooldownMs;
 }
 
 function takeNextRequest(): QueuedThumbnailRequest | null {
@@ -220,11 +231,14 @@ function finalizeRequest(
   metrics.completeCount += 1;
   if (opts.failed) {
     metrics.failureCount += 1;
-    failedAt.set(request.file.id, Date.now());
+    failedAt.set(request.file.id, { at: Date.now(), reason: "io" });
   } else if (result.uri) {
     failedAt.delete(request.file.id);
+  } else if (result.reason === "skipped") {
+    // 类型本身不支持缩略图（如音频）——不算失败，也无需冷却。
+    failedAt.delete(request.file.id);
   } else {
-    failedAt.set(request.file.id, Date.now());
+    failedAt.set(request.file.id, { at: Date.now(), reason: result.reason });
   }
 
   if (opts.failed) {
@@ -298,6 +312,22 @@ function startRequest(request: QueuedThumbnailRequest): void {
 export function setThumbnailSchedulerConfig(next: Partial<ThumbnailSchedulerConfig>): void {
   config = normalizeConfig(next);
   dispatchQueue();
+}
+
+/**
+ * 将一个仍在排队的请求降级（如条目滚出视口后降为 background）。
+ * 只降不升（升级走 enqueue 的 updatePriorityIfNeeded），不影响运行中的任务。
+ */
+export function demoteThumbnailRequest(
+  fileId: string,
+  toPriority: ThumbnailRequestPriority = "background",
+): void {
+  const request = requests.get(fileId);
+  if (!request || request.status !== "queued") return;
+  if (PRIORITY_RANK[toPriority] <= PRIORITY_RANK[request.priority]) return;
+  request.priority = toPriority;
+  // takeNextRequest 会自愈旧队列里的陈旧条目（priority 不匹配时重新入队）。
+  queues[toPriority].push(fileId);
 }
 
 export function clearThumbnailSchedulerFailures(fileId?: string): void {
