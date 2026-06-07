@@ -12,6 +12,7 @@ jest.mock("../../targets/targetIntegrity", () => ({
 
 jest.mock("../../gallery/thumbnailCache", () => ({
   deleteThumbnails: jest.fn(),
+  pruneOrphanThumbnails: jest.fn(() => 0),
 }));
 
 jest.mock("../../../stores/files/useFitsStore", () => {
@@ -345,6 +346,30 @@ describe("fileSystemIntegrity", () => {
       expect(fitsStoreMock.__getFiles().map((f) => f.id)).toEqual(["f2"]);
       expect(mockExistingFiles.has("file:///document/fits_files/orphan.fits")).toBe(false);
       expect(trashStoreMock.__getItems()).toEqual([]);
+    });
+
+    it("prunes orphan thumbnails for files no longer in the store", () => {
+      const { checkAndRepairFileSystemIntegrity } = require("../fileSystemIntegrity") as {
+        checkAndRepairFileSystemIntegrity: () => {
+          repairedOrphanThumbnails: number;
+        };
+      };
+      const { pruneOrphanThumbnails } = require("../../gallery/thumbnailCache") as {
+        pruneOrphanThumbnails: jest.Mock;
+      };
+      pruneOrphanThumbnails.mockClear();
+      pruneOrphanThumbnails.mockReturnValueOnce(3);
+
+      const f1 = makeFile("f1");
+      fitsStoreMock.__setFiles([f1]);
+      mockExistingFiles.add(f1.filepath);
+
+      const result = checkAndRepairFileSystemIntegrity();
+
+      expect(pruneOrphanThumbnails).toHaveBeenCalledTimes(1);
+      const knownIds = pruneOrphanThumbnails.mock.calls[0][0] as Set<string>;
+      expect(knownIds.has("f1")).toBe(true);
+      expect(result.repairedOrphanThumbnails).toBe(3);
     });
 
     it("returns zeros when everything is consistent", () => {

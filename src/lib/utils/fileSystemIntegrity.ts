@@ -10,7 +10,7 @@ import { fileExists, getFitsDir, getTrashDir, listImportedMediaFiles } from "./f
 import { useFitsStore } from "../../stores/files/useFitsStore";
 import { useTrashStore } from "../../stores/files/useTrashStore";
 import { reconcileAllStores } from "../targets/targetIntegrity";
-import { deleteThumbnails } from "../gallery/thumbnailCache";
+import { deleteThumbnails, pruneOrphanThumbnails } from "../gallery/thumbnailCache";
 import type { FitsMetadata, TrashedFitsRecord } from "../fits/types";
 
 export interface FileSystemIntegrityReport {
@@ -130,6 +130,7 @@ export function checkAndRepairFileSystemIntegrity(): {
   repairedGhosts: number;
   repairedOrphans: number;
   repairedTrashGhosts: number;
+  repairedOrphanThumbnails: number;
 } {
   const files = useFitsStore.getState().files;
   const trashItems = useTrashStore.getState().items;
@@ -139,5 +140,15 @@ export function checkAndRepairFileSystemIntegrity(): {
   const repairedOrphans = repairOrphanFiles(report.orphanFiles);
   const repairedTrashGhosts = repairTrashGhosts(report.trashGhosts);
 
-  return { report, repairedGhosts, repairedOrphans, repairedTrashGhosts };
+  // Remove thumbnails whose fileId is no longer in the (post-repair) store.
+  const knownIds = new Set(useFitsStore.getState().files.map((f) => f.id));
+  const repairedOrphanThumbnails = pruneOrphanThumbnails(knownIds);
+
+  return {
+    report,
+    repairedGhosts,
+    repairedOrphans,
+    repairedTrashGhosts,
+    repairedOrphanThumbnails,
+  };
 }
