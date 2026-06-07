@@ -23,7 +23,10 @@ jest.mock("@shopify/react-native-skia", () => {
     Fill,
     Group,
     ImageShader: () => null,
+    Shader: () => null,
     Line: () => null,
+    FilterMode: { Nearest: 0, Linear: 1 },
+    MipmapMode: { None: 0 },
     vec: (x: number, y: number) => ({ x, y }),
     rect: (x: number, y: number, width: number, height: number) => ({ x, y, width, height }),
     Skia: {
@@ -33,6 +36,7 @@ jest.mock("@shopify/react-native-skia", () => {
         setStrokeWidth: jest.fn(),
       }),
       Color: (c: string) => c,
+      RuntimeEffect: { Make: jest.fn(() => null) },
     },
   };
 });

@@ -139,6 +139,30 @@ interface UseImageProcessingReturn {
     stretchParams?: StretchParams;
     pipelineOptions?: PipelineProcessingOptions;
   }) => void;
+  /**
+   * 仅渲染 ≤512px 的小尺寸 RGBA（无全分辨率后续渲染）。
+   * GPU shader 路径驱动主画布时使用 —— 小 buffer 只喂 Minimap 与缩略图。
+   */
+  processImagePreviewOnlySource: (params: {
+    renderMode: ViewerRenderMode;
+    sourceType?: ViewerRenderSourceType | null;
+    pixels: Float32Array | null;
+    rgbChannels?: ViewerRgbChannels | null;
+    width: number;
+    height: number;
+    stretch: StretchType;
+    colormap: ColormapType;
+    blackPoint?: number;
+    whitePoint?: number;
+    gamma?: number;
+    outputBlack?: number;
+    outputWhite?: number;
+    brightness?: number;
+    contrast?: number;
+    mtfMidtone?: number;
+    curvePreset?: ViewerCurvePreset;
+    stretchParams?: StretchParams;
+  }) => void;
   getHistogram: (pixels: Float32Array, bins?: number) => void;
   getStats: (pixels: Float32Array) => void;
   getStatsAndHistogram: (
@@ -805,6 +829,93 @@ export function useImageProcessing(): UseImageProcessingReturn {
     [processImagePreview, processImageSource, resolveLuminancePixels],
   );
 
+  const processImagePreviewOnlySource = useCallback(
+    (params: {
+      renderMode: ViewerRenderMode;
+      sourceType?: ViewerRenderSourceType | null;
+      pixels: Float32Array | null;
+      rgbChannels?: ViewerRgbChannels | null;
+      width: number;
+      height: number;
+      stretch: StretchType;
+      colormap: ColormapType;
+      blackPoint?: number;
+      whitePoint?: number;
+      gamma?: number;
+      outputBlack?: number;
+      outputWhite?: number;
+      brightness?: number;
+      contrast?: number;
+      mtfMidtone?: number;
+      curvePreset?: ViewerCurvePreset;
+      stretchParams?: StretchParams;
+    }) => {
+      // Cancel any in-flight full-resolution render: the GPU path owns the main canvas.
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
+      setProcessingError(null);
+
+      try {
+        if (params.renderMode === "true-color" && params.rgbChannels) {
+          const preview = renderTrueColorPreviewFromRgbChannels({
+            channels: params.rgbChannels,
+            width: params.width,
+            height: params.height,
+            sourceType: params.sourceType,
+            stretch: params.stretch,
+            stretchParams: params.stretchParams,
+            blackPoint: params.blackPoint,
+            whitePoint: params.whitePoint,
+            gamma: params.gamma,
+            outputBlack: params.outputBlack,
+            outputWhite: params.outputWhite,
+            brightness: params.brightness,
+            contrast: params.contrast,
+            mtfMidtone: params.mtfMidtone,
+            curvePreset: params.curvePreset,
+          });
+          setRgbaData(preview.rgbaData);
+          setDisplayWidth(preview.width);
+          setDisplayHeight(preview.height);
+          return;
+        }
+
+        const pixels = resolveLuminancePixels({
+          sourceType: params.sourceType,
+          pixels: params.pixels,
+          rgbChannels: params.rgbChannels,
+          width: params.width,
+          height: params.height,
+        });
+        if (!pixels) return;
+
+        const down = downsamplePixels(pixels, params.width, params.height, PREVIEW_MAX_DIM);
+        const rgba = fitsToRGBA(down.pixels, down.width, down.height, {
+          stretch: params.stretch,
+          stretchParams: params.stretchParams,
+          colormap: params.colormap,
+          blackPoint: params.blackPoint ?? 0,
+          whitePoint: params.whitePoint ?? 1,
+          gamma: params.gamma ?? 1,
+          outputBlack: params.outputBlack,
+          outputWhite: params.outputWhite,
+          brightness: params.brightness,
+          contrast: params.contrast,
+          mtfMidtone: params.mtfMidtone,
+          curvePreset: params.curvePreset,
+        });
+        setRgbaData(rgba);
+        setDisplayWidth(down.width);
+        setDisplayHeight(down.height);
+      } catch (e) {
+        setProcessingError(e instanceof Error ? e.message : "Image processing failed");
+      }
+    },
+    [resolveLuminancePixels],
+  );
+
   const getHistogram = useCallback((pixels: Float32Array, bins: number = 256) => {
     setHistogram(calculateHistogram(pixels, bins));
   }, []);
@@ -906,6 +1017,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
     processImagePreview,
     processImageSource,
     processImagePreviewSource,
+    processImagePreviewOnlySource,
     getHistogram,
     getStats,
     getStatsAndHistogram,

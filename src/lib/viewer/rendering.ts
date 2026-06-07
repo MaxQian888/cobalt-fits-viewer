@@ -65,7 +65,7 @@ export function rgbChannelsToLuminance(
   return out;
 }
 
-function computeLuminanceExtent(channels: ViewerRgbChannels, n: number): [number, number] {
+export function computeLuminanceExtent(channels: ViewerRgbChannels, n: number): [number, number] {
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < n; i++) {
@@ -81,7 +81,11 @@ function computeLuminanceExtent(channels: ViewerRgbChannels, n: number): [number
   return [min, max];
 }
 
-function sampleLuminance(channels: ViewerRgbChannels, n: number, maxSamples: number): Float32Array {
+export function sampleLuminance(
+  channels: ViewerRgbChannels,
+  n: number,
+  maxSamples: number,
+): Float32Array {
   if (n <= 0) return new Float32Array(0);
   const safeMax = Math.max(1, Math.floor(maxSamples));
   const stride = Math.max(1, Math.floor(n / safeMax));

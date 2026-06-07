@@ -16,14 +16,19 @@ import { LayoutChangeEvent, Platform, View, Text } from "react-native";
 import {
   Canvas,
   Fill,
+  FilterMode,
   ImageShader,
   Group,
   Line,
+  MipmapMode,
+  Shader,
   Skia,
   vec,
   rect,
+  type SkImage,
 } from "@shopify/react-native-skia";
 import { useSkImage } from "../../hooks/viewer/useSkImage";
+import { getLuminanceEffect, getTrueColorEffect } from "../../lib/viewer/gpu/shaders";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useSharedValue,
@@ -135,6 +140,13 @@ interface FitsCanvasProps {
   height: number;
   sourceWidth?: number;
   sourceHeight?: number;
+  /**
+   * GPU 渲染路径（可选）：提供 dataImage + lutImage + mode 时，
+   * 主画布改用 RuntimeEffect shader 实时渲染，rgbaData 仅作回退。
+   */
+  gpuDataImage?: SkImage | null;
+  gpuLutImage?: SkImage | null;
+  gpuMode?: "luminance" | "true-color" | null;
   showGrid: boolean;
   showCrosshair: boolean;
   cursorX: number;
@@ -164,6 +176,9 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
     height: imgHeight,
     sourceWidth,
     sourceHeight,
+    gpuDataImage = null,
+    gpuLutImage = null,
+    gpuMode = null,
     showGrid,
     showCrosshair,
     cursorX,
@@ -405,8 +420,15 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
     [applyTransform, canvasHeight, canvasWidth, scale, translateX, translateY],
   );
 
-  // Create SkImage from RGBA data
-  const skImage = useSkImage(rgbaData, imgWidth, imgHeight);
+  // GPU shader path: active when data texture + tone LUT + compiled effect are all available.
+  const gpuEffect = useMemo(() => {
+    if (!gpuMode) return null;
+    return gpuMode === "true-color" ? getTrueColorEffect() : getLuminanceEffect();
+  }, [gpuMode]);
+  const gpuActive = !!(gpuDataImage && gpuLutImage && gpuEffect);
+
+  // Create SkImage from RGBA data (legacy/fallback path; skipped while GPU path renders)
+  const skImage = useSkImage(gpuActive ? null : rgbaData, imgWidth, imgHeight);
 
   // Reset transform when image changes
   useEffect(() => {
@@ -940,7 +962,7 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
     return p;
   }, [crosshairColorProp, crosshairOpacityProp]);
 
-  if (!skImage) return null;
+  if (!skImage && !gpuActive) return null;
 
   const webWheelProps: Record<string, unknown> =
     wheelZoomEnabled && interactionEnabled && Platform.OS === "web" ? { onWheel: handleWheel } : {};
@@ -953,7 +975,25 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
             <Group transform={transform}>
               <Group transform={imageTransform}>
                 <Fill>
-                  <ImageShader image={skImage} fit="fill" rect={rect(0, 0, imgWidth, imgHeight)} />
+                  {gpuActive && gpuEffect && gpuDataImage && gpuLutImage ? (
+                    <Shader source={gpuEffect}>
+                      <ImageShader
+                        image={gpuDataImage}
+                        fit="fill"
+                        rect={rect(0, 0, imgWidth, imgHeight)}
+                      />
+                      <ImageShader
+                        image={gpuLutImage}
+                        sampling={{ filter: FilterMode.Nearest, mipmap: MipmapMode.None }}
+                      />
+                    </Shader>
+                  ) : (
+                    <ImageShader
+                      image={skImage}
+                      fit="fill"
+                      rect={rect(0, 0, imgWidth, imgHeight)}
+                    />
+                  )}
                 </Fill>
 
                 {/* Grid overlay */}
