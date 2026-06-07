@@ -119,8 +119,24 @@ export function getThumbnailCacheSize(): number {
 }
 
 /**
+ * 读取缩略图文件的修改时间（毫秒）。
+ * 部分平台返回秒级时间戳，统一归一化为毫秒；不可用时返回 0（优先被淘汰）。
+ */
+function thumbMtimeMs(file: File): number {
+  const raw: unknown = (file as File & { modificationTime?: unknown }).modificationTime;
+  const value =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && raw.trim().length > 0
+        ? Number(raw)
+        : NaN;
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return value < 1_000_000_000_000 ? Math.round(value * 1000) : Math.round(value);
+}
+
+/**
  * 按文件大小淘汰最老的缩略图，使缓存总大小不超过 maxSizeBytes。
- * 按文件修改时间升序排列，优先淘汰最老的缩略图。
+ * 按文件修改时间升序排列，优先淘汰最老的缩略图；缺失修改时间的文件最先淘汰。
  * @returns 被淘汰的文件数量
  */
 export function pruneThumbnailCache(maxSizeBytes: number): number {
@@ -128,21 +144,21 @@ export function pruneThumbnailCache(maxSizeBytes: number): number {
   if (!dir.exists) return 0;
 
   const items = dir.list();
-  const files: Array<{ file: File; size: number }> = [];
+  const files: Array<{ file: File; size: number; mtimeMs: number }> = [];
   let totalSize = 0;
 
   for (const item of items) {
     if (item instanceof File) {
       const size = item.size ?? 0;
-      files.push({ file: item, size });
+      files.push({ file: item, size, mtimeMs: thumbMtimeMs(item) });
       totalSize += size;
     }
   }
 
   if (totalSize <= maxSizeBytes) return 0;
 
-  // Sort by name (stable proxy for age since fileIds are chronological UUIDs)
-  files.sort((a, b) => a.file.uri.localeCompare(b.file.uri));
+  // Oldest first; files with unknown mtime (0) evict first.
+  files.sort((a, b) => a.mtimeMs - b.mtimeMs);
 
   let pruned = 0;
   for (const entry of files) {
@@ -158,6 +174,35 @@ export function pruneThumbnailCache(maxSizeBytes: number): number {
 
   Logger.debug(LOG_TAGS.Thumbnail, `Pruned ${pruned} thumbnails, cache now ${totalSize} bytes`);
   return pruned;
+}
+
+/**
+ * 删除已知文件集合之外的孤儿缩略图（如崩溃或外部删除遗留）。
+ * @returns 被删除的孤儿缩略图数量
+ */
+export function pruneOrphanThumbnails(knownFileIds: Set<string>): number {
+  const dir = getThumbnailDir();
+  if (!dir.exists) return 0;
+
+  let removed = 0;
+  for (const item of dir.list()) {
+    if (!(item instanceof File)) continue;
+    const basename = item.uri.split("/").pop() ?? "";
+    if (!basename.endsWith(".jpg")) continue;
+    const fileId = basename.slice(0, -".jpg".length);
+    if (!fileId || knownFileIds.has(fileId)) continue;
+    try {
+      item.delete();
+      removed++;
+    } catch {
+      // skip files that can't be deleted
+    }
+  }
+
+  if (removed > 0) {
+    Logger.debug(LOG_TAGS.Thumbnail, `Removed ${removed} orphan thumbnails`);
+  }
+  return removed;
 }
 
 /**

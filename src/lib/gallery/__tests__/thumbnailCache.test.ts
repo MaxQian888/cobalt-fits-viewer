@@ -1,5 +1,6 @@
 const mockDirs = new Set<string>();
 const mockFiles = new Map<string, Uint8Array | string>();
+const mockMtimes = new Map<string, number>();
 
 const mockLogger = {
   debug: jest.fn(),
@@ -42,6 +43,10 @@ function loadThumbnailCacheModule() {
         if (data instanceof Uint8Array) return data.length;
         if (typeof data === "string") return new TextEncoder().encode(data).length;
         return 0;
+      }
+
+      get modificationTime() {
+        return mockMtimes.get(this.uri);
       }
 
       write(data: Uint8Array | string) {
@@ -181,6 +186,7 @@ describe("thumbnailCache", () => {
     jest.clearAllMocks();
     mockDirs.clear();
     mockFiles.clear();
+    mockMtimes.clear();
   });
 
   it("manages thumbnail paths and basic cache operations", () => {
@@ -267,27 +273,103 @@ describe("thumbnailCache", () => {
     expect(mockLogger.warn).toHaveBeenCalled();
   });
 
-  it("prunes cache when over max size, keeping newest files", () => {
+  it("prunes cache when over max size, evicting oldest by modification time", () => {
     const mod = loadThumbnailCacheModule();
     mockDirs.add("/cache/thumbnails");
 
-    // 3 files totaling 9 bytes
+    // 3 files totaling 9 bytes; mtimes deliberately out of alphabetical order
     mockFiles.set("/cache/thumbnails/aaa.jpg", new Uint8Array([1, 2, 3]));
     mockFiles.set("/cache/thumbnails/bbb.jpg", new Uint8Array([4, 5, 6]));
     mockFiles.set("/cache/thumbnails/ccc.jpg", new Uint8Array([7, 8, 9]));
+    mockMtimes.set("/cache/thumbnails/aaa.jpg", 3_000_000_000_000);
+    mockMtimes.set("/cache/thumbnails/bbb.jpg", 1_000_000_000_000);
+    mockMtimes.set("/cache/thumbnails/ccc.jpg", 2_000_000_000_000);
 
     expect(mod.getThumbnailCacheSize()).toBe(9);
 
-    // Prune to max 6 bytes => should remove oldest (alphabetically first) until <= 6
+    // Prune to max 6 bytes => should remove the file with the oldest mtime (bbb)
     const pruned = (
       require("../thumbnailCache") as { pruneThumbnailCache: (max: number) => number }
     ).pruneThumbnailCache(6);
 
     expect(pruned).toBe(1);
     expect(mod.getThumbnailCacheSize()).toBe(6);
-    expect(mockFiles.has("/cache/thumbnails/aaa.jpg")).toBe(false);
-    expect(mockFiles.has("/cache/thumbnails/bbb.jpg")).toBe(true);
+    expect(mockFiles.has("/cache/thumbnails/aaa.jpg")).toBe(true);
+    expect(mockFiles.has("/cache/thumbnails/bbb.jpg")).toBe(false);
     expect(mockFiles.has("/cache/thumbnails/ccc.jpg")).toBe(true);
+  });
+
+  it("prune evicts files with missing modification time first", () => {
+    loadThumbnailCacheModule();
+    mockDirs.add("/cache/thumbnails");
+
+    mockFiles.set("/cache/thumbnails/dated.jpg", new Uint8Array([1, 2, 3]));
+    mockFiles.set("/cache/thumbnails/undated.jpg", new Uint8Array([4, 5, 6]));
+    mockMtimes.set("/cache/thumbnails/dated.jpg", 1_000_000_000_000);
+
+    const pruned = (
+      require("../thumbnailCache") as { pruneThumbnailCache: (max: number) => number }
+    ).pruneThumbnailCache(3);
+
+    expect(pruned).toBe(1);
+    expect(mockFiles.has("/cache/thumbnails/dated.jpg")).toBe(true);
+    expect(mockFiles.has("/cache/thumbnails/undated.jpg")).toBe(false);
+  });
+
+  it("prune normalizes second-based modification times to milliseconds", () => {
+    loadThumbnailCacheModule();
+    mockDirs.add("/cache/thumbnails");
+
+    // One platform reports seconds, the other milliseconds; the seconds-based
+    // file is actually newer once normalized.
+    mockFiles.set("/cache/thumbnails/seconds.jpg", new Uint8Array([1, 2, 3]));
+    mockFiles.set("/cache/thumbnails/millis.jpg", new Uint8Array([4, 5, 6]));
+    mockMtimes.set("/cache/thumbnails/seconds.jpg", 2_000_000_000); // s => 2_000_000_000_000 ms
+    mockMtimes.set("/cache/thumbnails/millis.jpg", 1_000_000_000_000);
+
+    const pruned = (
+      require("../thumbnailCache") as { pruneThumbnailCache: (max: number) => number }
+    ).pruneThumbnailCache(3);
+
+    expect(pruned).toBe(1);
+    expect(mockFiles.has("/cache/thumbnails/seconds.jpg")).toBe(true);
+    expect(mockFiles.has("/cache/thumbnails/millis.jpg")).toBe(false);
+  });
+
+  it("removes orphan thumbnails whose fileId is no longer known", () => {
+    loadThumbnailCacheModule();
+    mockDirs.add("/cache/thumbnails");
+
+    mockFiles.set("/cache/thumbnails/keep-1.jpg", new Uint8Array([1]));
+    mockFiles.set("/cache/thumbnails/orphan-1.jpg", new Uint8Array([2]));
+    mockFiles.set("/cache/thumbnails/keep-2.jpg", new Uint8Array([3]));
+    mockFiles.set("/cache/thumbnails/orphan-2.jpg", new Uint8Array([4]));
+
+    const removed = (
+      require("../thumbnailCache") as {
+        pruneOrphanThumbnails: (known: Set<string>) => number;
+      }
+    ).pruneOrphanThumbnails(new Set(["keep-1", "keep-2"]));
+
+    expect(removed).toBe(2);
+    expect(mockFiles.has("/cache/thumbnails/keep-1.jpg")).toBe(true);
+    expect(mockFiles.has("/cache/thumbnails/keep-2.jpg")).toBe(true);
+    expect(mockFiles.has("/cache/thumbnails/orphan-1.jpg")).toBe(false);
+    expect(mockFiles.has("/cache/thumbnails/orphan-2.jpg")).toBe(false);
+  });
+
+  it("pruneOrphanThumbnails returns 0 when directory missing or nothing orphaned", () => {
+    const mod = loadThumbnailCacheModule();
+    const { pruneOrphanThumbnails } = require("../thumbnailCache") as {
+      pruneOrphanThumbnails: (known: Set<string>) => number;
+    };
+
+    expect(pruneOrphanThumbnails(new Set(["a"]))).toBe(0);
+
+    mockDirs.add("/cache/thumbnails");
+    mockFiles.set("/cache/thumbnails/a.jpg", new Uint8Array([1]));
+    expect(pruneOrphanThumbnails(new Set(["a"]))).toBe(0);
+    expect(mod.hasThumbnail("a")).toBe(true);
   });
 
   it("prune does nothing when under max size", () => {
