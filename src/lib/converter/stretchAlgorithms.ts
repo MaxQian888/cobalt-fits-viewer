@@ -124,6 +124,57 @@ export function resolveBlackWhitePoints(
 }
 
 /**
+ * 单像素色调标量函数：raw 像素值 → 最终 [0,1] 色调值（colormap 查表前）。
+ * fitsToRGBA / fitsToRGBAChunked 与 GPU LUT 烘焙（lutBuilder）共用同一实现，
+ * 以保证 CPU 与 GPU 渲染路径逐像素一致。
+ * 调用方需保证 |wp - bp| > 1e-12。
+ */
+export interface ToneScalarParams {
+  stretch: StretchType;
+  stretchParams?: StretchParams;
+  bp: number;
+  wp: number;
+  gamma?: number;
+  outputBlack?: number;
+  outputWhite?: number;
+  brightness?: number;
+  contrast?: number;
+  mtfMidtone?: number;
+  curvePreset?: ViewerCurvePreset;
+}
+
+export function createToneScalar(params: ToneScalarParams): (raw: number) => number {
+  const bp = params.bp;
+  const span = params.wp - params.bp;
+  const stretchFn = getStretchFn(params.stretch, params.stretchParams);
+  const gamma = params.gamma ?? 1;
+  const invGamma = gamma !== 1 && gamma > 0 ? 1 / gamma : 1;
+  const applyGamma = gamma !== 1 && gamma > 0;
+  const outBlack = params.outputBlack ?? 0;
+  const outWhite = params.outputWhite ?? 1;
+  const hasOutputLevels = outBlack !== 0 || outWhite !== 1;
+  const brightness = params.brightness ?? 0;
+  const contrast = params.contrast ?? 1;
+  const mtfMidtone = params.mtfMidtone ?? 0.5;
+  const curvePreset = params.curvePreset ?? "linear";
+
+  return (raw: number) => {
+    let v = (raw - bp) / span;
+    if (v < 0) v = 0;
+    else if (v > 1) v = 1;
+
+    v = stretchFn(v);
+
+    if (applyGamma) v = Math.pow(v, invGamma);
+    if (hasOutputLevels) v = outBlack + v * (outWhite - outBlack);
+    v = applyViewerTone(v, brightness, contrast, mtfMidtone, curvePreset);
+    if (v < 0) v = 0;
+    else if (v > 1) v = 1;
+    return v;
+  };
+}
+
+/**
  * 对像素数据应用拉伸算法，输出 0-1 范围的归一化数据
  */
 export function applyStretch(

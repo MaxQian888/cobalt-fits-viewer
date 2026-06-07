@@ -4,12 +4,7 @@
  */
 
 import type { ConvertOptions, ProcessingAlgorithmProfile, ViewerCurvePreset } from "../fits/types";
-import {
-  getExtent,
-  getStretchFn,
-  resolveBlackWhitePoints,
-  applyViewerTone,
-} from "./stretchAlgorithms";
+import { getExtent, resolveBlackWhitePoints, createToneScalar } from "./stretchAlgorithms";
 import { getColormapLUT, LUT_SIZE } from "./colormaps";
 
 // Re-exports to preserve existing consumer imports
@@ -84,34 +79,24 @@ export function fitsToRGBA(
     }
     return rgba;
   }
-  const gamma = options.gamma ?? 1;
-  const invGamma = gamma !== 1 && gamma > 0 ? 1 / gamma : 1;
-  const applyGamma = gamma !== 1 && gamma > 0;
-  const outBlack = options.outputBlack ?? 0;
-  const outWhite = options.outputWhite ?? 1;
-  const hasOutputLevels = outBlack !== 0 || outWhite !== 1;
-  const brightness = options.brightness ?? 0;
-  const contrast = options.contrast ?? 1;
-  const mtfMidtone = options.mtfMidtone ?? 0.5;
-  const curvePreset = options.curvePreset ?? "linear";
-
   const limit = Math.min(n, width * height);
   const rgba = new Uint8ClampedArray(limit * 4);
-  const stretchFn = getStretchFn(stretchType, options.stretchParams);
+  const toneScalar = createToneScalar({
+    stretch: stretchType,
+    stretchParams: options.stretchParams,
+    bp,
+    wp,
+    gamma: options.gamma,
+    outputBlack: options.outputBlack,
+    outputWhite: options.outputWhite,
+    brightness: options.brightness,
+    contrast: options.contrast,
+    mtfMidtone: options.mtfMidtone,
+    curvePreset: options.curvePreset,
+  });
 
   for (let i = 0; i < limit; i++) {
-    let v = (pixels[i] - bp) / span;
-    if (v < 0) v = 0;
-    else if (v > 1) v = 1;
-
-    v = stretchFn(v);
-
-    if (applyGamma) v = Math.pow(v, invGamma);
-    if (hasOutputLevels) v = outBlack + v * (outWhite - outBlack);
-    v = applyViewerTone(v, brightness, contrast, mtfMidtone, curvePreset);
-    if (v < 0) v = 0;
-    else if (v > 1) v = 1;
-
+    const v = toneScalar(pixels[i]);
     const idx = Math.round(v * lutMax) * 3;
     const off = i * 4;
     rgba[off] = lut[idx];
@@ -263,41 +248,30 @@ export async function fitsToRGBAChunked(
     }
     return rgba;
   }
-  const stretchType = options.stretch;
-  const gamma = options.gamma ?? 1;
-  const invGamma = gamma !== 1 && gamma > 0 ? 1 / gamma : 1;
-  const applyGamma = gamma !== 1 && gamma > 0;
-  const outBlack = options.outputBlack ?? 0;
-  const outWhite = options.outputWhite ?? 1;
-  const hasOutputLevels = outBlack !== 0 || outWhite !== 1;
-  const brightness = options.brightness ?? 0;
-  const contrast = options.contrast ?? 1;
-  const mtfMidtone = options.mtfMidtone ?? 0.5;
-  const curvePreset = options.curvePreset ?? "linear";
-
   // --- Phase 3: Stretch + Colormap combined (chunked) ---
   const limit = Math.min(n, width * height);
   const rgba = new Uint8ClampedArray(limit * 4);
   const lut = getColormapLUT(options.colormap, options.profile ?? "standard");
   const lutMax = LUT_SIZE - 1;
-  const stretchFn = getStretchFn(stretchType, options.stretchParams);
+  const toneScalar = createToneScalar({
+    stretch: options.stretch,
+    stretchParams: options.stretchParams,
+    bp,
+    wp,
+    gamma: options.gamma,
+    outputBlack: options.outputBlack,
+    outputWhite: options.outputWhite,
+    brightness: options.brightness,
+    contrast: options.contrast,
+    mtfMidtone: options.mtfMidtone,
+    curvePreset: options.curvePreset,
+  });
 
   for (let start = 0; start < limit; start += CHUNK_SIZE) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const end = Math.min(start + CHUNK_SIZE, limit);
     for (let i = start; i < end; i++) {
-      let v = (pixels[i] - bp) / span;
-      if (v < 0) v = 0;
-      else if (v > 1) v = 1;
-
-      v = stretchFn(v);
-
-      if (applyGamma) v = Math.pow(v, invGamma);
-      if (hasOutputLevels) v = outBlack + v * (outWhite - outBlack);
-      v = applyViewerTone(v, brightness, contrast, mtfMidtone, curvePreset);
-      if (v < 0) v = 0;
-      else if (v > 1) v = 1;
-
+      const v = toneScalar(pixels[i]);
       const idx = Math.round(v * lutMax) * 3;
       const off = i * 4;
       rgba[off] = lut[idx];
