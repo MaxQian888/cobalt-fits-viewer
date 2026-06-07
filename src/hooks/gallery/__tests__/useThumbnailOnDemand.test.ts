@@ -34,7 +34,7 @@ jest.mock("../../../lib/gallery/thumbnailCache", () => ({
 jest.mock("../../../lib/gallery/thumbnailScheduler", () => ({
   enqueueThumbnailRegeneration: (
     file: FitsMetadata,
-    options?: { priority?: string; reason?: string },
+    options?: { priority?: string; reason?: string; bypassCooldown?: boolean },
   ) => mockEnqueueThumbnailRegeneration(file, options),
   clearThumbnailSchedulerFailures: () => mockClearThumbnailSchedulerFailures(),
   getThumbnailSchedulerMetrics: () => mockGetThumbnailSchedulerMetrics(),
@@ -109,8 +109,23 @@ describe("useThumbnailOnDemand", () => {
       output = await result.current.requestThumbnail(audio, "visible");
     });
 
-    expect(output).toEqual({ fileId: "a1", uri: null });
+    expect(output).toEqual({ fileId: "a1", uri: null, reason: "skipped" });
     expect(mockEnqueueThumbnailRegeneration).not.toHaveBeenCalled();
+  });
+
+  it("threads bypassCooldown through to the scheduler", async () => {
+    const file = makeFile();
+    const { result } = renderHook(() => useThumbnailOnDemand());
+
+    await act(async () => {
+      await result.current.requestThumbnail(file, "visible", { bypassCooldown: true });
+    });
+
+    expect(mockEnqueueThumbnailRegeneration).toHaveBeenCalledWith(file, {
+      priority: "visible",
+      reason: "gallery-on-demand",
+      bypassCooldown: true,
+    });
   });
 
   it("exposes scheduler metrics and reset hook", () => {

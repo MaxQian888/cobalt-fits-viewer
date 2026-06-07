@@ -273,6 +273,8 @@ export default {
     thumbnailStageLoading: "下载中",
     thumbnailStageDecoding: "解码中",
     thumbnailStageError: "加载失败",
+    thumbnailFailed: "无法加载",
+    thumbnailRetry: "点按重试",
     frameTypes: {
       light: "亮场",
       dark: "暗场",

@@ -5,8 +5,15 @@ import { Image } from "expo-image";
 import { Skeleton, useThemeColor } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
 import { resolveThumbnailUri } from "../../lib/gallery/thumbnailCache";
-import { useThumbnailOnDemand } from "../../hooks/gallery/useThumbnailOnDemand";
-import type { ThumbnailRequestPriority } from "../../lib/gallery/thumbnailScheduler";
+import {
+  useThumbnailOnDemand,
+  type ThumbnailRequestResult,
+} from "../../hooks/gallery/useThumbnailOnDemand";
+import {
+  demoteThumbnailRequest,
+  type ThumbnailRequestPriority,
+} from "../../lib/gallery/thumbnailScheduler";
+import { useI18n } from "../../i18n/useI18n";
 import { formatVideoDuration, formatVideoResolution } from "../../lib/video/format";
 import type { FitsMetadata } from "../../lib/fits/types";
 import { isVideoFile, isAudioFile } from "../../lib/media/routing";
@@ -22,6 +29,8 @@ import { ThumbnailProgressOverlay } from "./ThumbnailProgressOverlay";
 import { MediaTypeBadge } from "./MediaTypeBadge";
 
 const NEARBY_PREFETCH_ROWS = 2;
+// 滚动停稳后再批量入队 nearby/background，避免快速甩动时的生成风暴。
+const VIEWABILITY_SETTLE_MS = 180;
 
 interface ThumbnailGridProps {
   files: FitsMetadata[];
@@ -63,7 +72,8 @@ const ThumbnailItem = memo(function ThumbnailItem({
   showExposure = false,
   showLoadProgress = true,
   onSnapshotChange,
-  onRequestThumbnail,
+  generationFailed = false,
+  onRetryThumbnail,
 }: {
   file: FitsMetadata;
   size: number;
@@ -80,8 +90,10 @@ const ThumbnailItem = memo(function ThumbnailItem({
   showExposure?: boolean;
   showLoadProgress?: boolean;
   onSnapshotChange: (snapshot: ThumbnailLoadSnapshot) => void;
-  onRequestThumbnail?: (file: FitsMetadata, priority?: ThumbnailRequestPriority) => void;
+  generationFailed?: boolean;
+  onRetryThumbnail?: (file: FitsMetadata) => void;
 }) {
+  const { t } = useI18n();
   const thumbnailUri = useMemo(
     () => resolveThumbnailUri(file.id, file.thumbnailUri),
     [file.id, file.thumbnailUri],
@@ -98,12 +110,13 @@ const ThumbnailItem = memo(function ThumbnailItem({
     setSnapshot(buildInitialSnapshot(file.id));
   }, [file.id, thumbnailUri]);
 
+  // Enqueueing is handled by the grid's viewability callback — per-item mount
+  // enqueues caused redundant requests during list recycling.
   useEffect(() => {
     if (!thumbnailUri) {
       setSnapshot((prev) => withStage(prev, "ready"));
-      onRequestThumbnail?.(file, "background");
     }
-  }, [thumbnailUri, file, onRequestThumbnail]);
+  }, [thumbnailUri]);
 
   useEffect(() => {
     onSnapshotChange(snapshot);
@@ -179,6 +192,22 @@ const ThumbnailItem = memo(function ThumbnailItem({
             onLoadEnd={handleLoadEnd}
             onError={handleError}
           />
+        ) : generationFailed ? (
+          <Pressable
+            className="h-full w-full items-center justify-center"
+            onPress={() => onRetryThumbnail?.(file)}
+            accessibilityRole="button"
+            accessibilityLabel={t("gallery.thumbnailRetry")}
+            testID={`thumbnail-retry-${file.id}`}
+          >
+            <Ionicons name="alert-circle-outline" size={24} color={mutedColor} />
+            <Text className="mt-1 text-[8px] text-muted" numberOfLines={1}>
+              {t("gallery.thumbnailFailed")}
+            </Text>
+            <Text className="text-[8px] text-muted" numberOfLines={1}>
+              {t("gallery.thumbnailRetry")}
+            </Text>
+          </Pressable>
         ) : (
           <Skeleton className="h-full w-full rounded-lg">
             <View className="h-full w-full items-center justify-center">
@@ -276,8 +305,18 @@ export function ThumbnailGrid({
   const itemSize = Math.floor((screenWidth - gridPadding) / columns);
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const [snapshots, setSnapshots] = useState<Record<string, ThumbnailLoadSnapshot>>({});
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, true>>({});
   const prevFileIdsRef = useRef<Set<string>>(new Set());
   const lastViewWindowRef = useRef<string>("");
+  const prevWindowRef = useRef<{ start: number; end: number } | null>(null);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const currentIds = new Set(files.map((file) => file.id));
@@ -322,13 +361,43 @@ export function ThumbnailGrid({
     });
   }, []);
 
+  const markGenerationResult = useCallback((fileId: string, result: ThumbnailRequestResult) => {
+    if (!result.uri && (result.reason === "corrupt" || result.reason === "io")) {
+      setFailedThumbIds((prev) => (prev[fileId] ? prev : { ...prev, [fileId]: true }));
+    } else if (result.uri) {
+      setFailedThumbIds((prev) => {
+        if (!prev[fileId]) return prev;
+        const next = { ...prev };
+        delete next[fileId];
+        return next;
+      });
+    }
+  }, []);
+
   const requestWithPriority = useCallback(
     (file: FitsMetadata, priority: ThumbnailRequestPriority) => {
       if (file.sourceType === "audio") return;
       if (resolveThumbnailUri(file.id, file.thumbnailUri)) return;
-      void requestThumbnail(file, priority);
+      void requestThumbnail(file, priority).then((result) => {
+        markGenerationResult(file.id, result);
+      });
     },
-    [requestThumbnail],
+    [markGenerationResult, requestThumbnail],
+  );
+
+  const retryThumbnail = useCallback(
+    (file: FitsMetadata) => {
+      setFailedThumbIds((prev) => {
+        if (!prev[file.id]) return prev;
+        const next = { ...prev };
+        delete next[file.id];
+        return next;
+      });
+      void requestThumbnail(file, "visible", { bypassCooldown: true }).then((result) => {
+        markGenerationResult(file.id, result);
+      });
+    },
+    [markGenerationResult, requestThumbnail],
   );
 
   const handleViewableItemsChanged = useCallback(
@@ -357,25 +426,45 @@ export function ThumbnailGrid({
 
       const visibleSet = new Set(visibleIndices);
 
+      // Visible items enqueue immediately — they're what the user is looking at.
       for (const index of visibleIndices) {
         const file = files[index];
         if (!file) continue;
         requestWithPriority(file, "visible");
       }
 
-      for (let index = nearbyStart; index <= nearbyEnd; index++) {
-        if (visibleSet.has(index)) continue;
-        const file = files[index];
-        if (!file) continue;
-        requestWithPriority(file, "nearby");
+      // Items that scrolled out of the previous window lose their priority.
+      const prevWindow = prevWindowRef.current;
+      if (prevWindow) {
+        for (let index = prevWindow.start; index <= prevWindow.end; index++) {
+          if (index >= nearbyStart && index <= nearbyEnd) continue;
+          const file = files[index];
+          if (!file) continue;
+          demoteThumbnailRequest(file.id, "background");
+        }
       }
+      prevWindowRef.current = { start: nearbyStart, end: nearbyEnd };
 
-      for (let index = 0; index < files.length; index++) {
-        if (index >= nearbyStart && index <= nearbyEnd) continue;
-        const file = files[index];
-        if (!file) continue;
-        requestWithPriority(file, "background");
-      }
+      // Defer the nearby/background sweep until scrolling settles so a fast
+      // fling doesn't enqueue every intermediate window.
+      if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = setTimeout(() => {
+        settleTimerRef.current = null;
+
+        for (let index = nearbyStart; index <= nearbyEnd; index++) {
+          if (visibleSet.has(index)) continue;
+          const file = files[index];
+          if (!file) continue;
+          requestWithPriority(file, "nearby");
+        }
+
+        for (let index = 0; index < files.length; index++) {
+          if (index >= nearbyStart && index <= nearbyEnd) continue;
+          const file = files[index];
+          if (!file) continue;
+          requestWithPriority(file, "background");
+        }
+      }, VIEWABILITY_SETTLE_MS);
     },
     [columns, files, requestWithPriority],
   );
@@ -398,7 +487,8 @@ export function ThumbnailGrid({
         showExposure={showExposure}
         showLoadProgress={showLoadProgress}
         onSnapshotChange={handleSnapshotChange}
-        onRequestThumbnail={requestThumbnail}
+        generationFailed={!!failedThumbIds[item.id]}
+        onRetryThumbnail={retryThumbnail}
       />
     ),
     [
@@ -416,11 +506,17 @@ export function ThumbnailGrid({
       showExposure,
       showLoadProgress,
       handleSnapshotChange,
-      requestThumbnail,
+      failedThumbIds,
+      retryThumbnail,
     ],
   );
 
   const keyExtractor = useCallback((item: FitsMetadata) => item.id, []);
+
+  const listExtraData = useMemo(
+    () => ({ selectedIdSet, failedThumbIds }),
+    [selectedIdSet, failedThumbIds],
+  );
 
   return (
     <FlashList
@@ -433,7 +529,7 @@ export function ThumbnailGrid({
       scrollEnabled={scrollEnabled}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={ListHeaderComponent}
-      extraData={selectedIdSet}
+      extraData={listExtraData}
     />
   );
 }

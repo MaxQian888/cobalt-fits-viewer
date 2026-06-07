@@ -2,7 +2,15 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ThumbnailGrid } from "../ThumbnailGrid";
 import type { FitsMetadata } from "../../../lib/fits/types";
 
-const mockRequestThumbnail = jest.fn();
+const mockRequestThumbnail = jest.fn(
+  (
+    file: FitsMetadata,
+    _priority?: string,
+    _options?: { bypassCooldown?: boolean },
+  ): Promise<{ fileId: string; uri: string | null; reason?: string }> =>
+    Promise.resolve({ fileId: file.id, uri: null }),
+);
+const mockDemoteThumbnailRequest = jest.fn();
 const mockResolveThumbnailUri = jest.fn(
   (_fileId: string, thumbnailUri?: string) => thumbnailUri ?? null,
 );
@@ -32,11 +40,19 @@ jest.mock("@shopify/flash-list", () => {
 
 jest.mock("../../../hooks/gallery/useThumbnailOnDemand", () => ({
   useThumbnailOnDemand: () => ({
-    requestThumbnail: (file: FitsMetadata, priority?: string) =>
-      mockRequestThumbnail(file, priority),
+    requestThumbnail: (
+      file: FitsMetadata,
+      priority?: string,
+      options?: { bypassCooldown?: boolean },
+    ) => mockRequestThumbnail(file, priority, options),
     resetFailed: jest.fn(),
     getMetrics: jest.fn(() => ({})),
   }),
+}));
+
+jest.mock("../../../lib/gallery/thumbnailScheduler", () => ({
+  demoteThumbnailRequest: (fileId: string, priority?: string) =>
+    mockDemoteThumbnailRequest(fileId, priority),
 }));
 
 jest.mock("../../../lib/gallery/thumbnailCache", () => ({
@@ -180,18 +196,34 @@ describe("ThumbnailGrid selection", () => {
 describe("ThumbnailGrid prioritized requests", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers();
     flashListState.onViewableItemsChanged = null;
     mockResolveThumbnailUri.mockReturnValue(null);
   });
 
-  it("emits visible, nearby, then background thumbnail requests based on viewability", () => {
-    const files: FitsMetadata[] = Array.from({ length: 5 }, (_, index) => ({
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  function makeFiles(count: number): FitsMetadata[] {
+    return Array.from({ length: count }, (_, index) => ({
       ...baseFile,
       id: `f${index + 1}`,
       filename: `f${index + 1}.fits`,
       filepath: `file:///f${index + 1}.fits`,
       thumbnailUri: undefined,
     }));
+  }
+
+  function callIds(): Array<[string, unknown]> {
+    return mockRequestThumbnail.mock.calls.map(([file, priority]) => [
+      (file as FitsMetadata).id,
+      priority,
+    ]);
+  }
+
+  it("requests visible items immediately and defers nearby/background until scroll settles", () => {
+    const files = makeFiles(5);
 
     render(<ThumbnailGrid files={files} columns={1} />);
     mockRequestThumbnail.mockClear();
@@ -202,16 +234,117 @@ describe("ThumbnailGrid prioritized requests", () => {
       });
     });
 
-    const calls = mockRequestThumbnail.mock.calls.map(([file, priority]) => [
-      (file as FitsMetadata).id,
-      priority,
-    ]);
-    expect(calls).toEqual([
+    // Only the visible item enqueues immediately.
+    expect(callIds()).toEqual([["f2", "visible"]]);
+
+    act(() => {
+      jest.advanceTimersByTime(250);
+    });
+
+    expect(callIds()).toEqual([
       ["f2", "visible"],
       ["f1", "nearby"],
       ["f3", "nearby"],
       ["f4", "nearby"],
       ["f5", "background"],
     ]);
+  });
+
+  it("only runs the deferred sweep for the last window during a fast fling", () => {
+    const files = makeFiles(10);
+
+    render(<ThumbnailGrid files={files} columns={1} />);
+    mockRequestThumbnail.mockClear();
+
+    act(() => {
+      flashListState.onViewableItemsChanged?.({
+        viewableItems: [{ item: files[0], index: 0, isViewable: true }],
+      });
+    });
+    act(() => {
+      jest.advanceTimersByTime(50); // not settled yet
+      flashListState.onViewableItemsChanged?.({
+        viewableItems: [{ item: files[7], index: 7, isViewable: true }],
+      });
+    });
+
+    // Both visible items requested immediately, but no nearby/background yet.
+    expect(callIds()).toEqual([
+      ["f1", "visible"],
+      ["f8", "visible"],
+    ]);
+
+    act(() => {
+      jest.advanceTimersByTime(250);
+    });
+
+    // Sweep ran once, for the second window only (nearby of f8 = f6..f10).
+    const nearby = callIds().filter(([, p]) => p === "nearby");
+    expect(nearby).toEqual([
+      ["f6", "nearby"],
+      ["f7", "nearby"],
+      ["f9", "nearby"],
+      ["f10", "nearby"],
+    ]);
+  });
+
+  it("demotes queued requests for items that scrolled out of the window", () => {
+    const files = makeFiles(12);
+
+    render(<ThumbnailGrid files={files} columns={1} />);
+
+    act(() => {
+      flashListState.onViewableItemsChanged?.({
+        viewableItems: [{ item: files[0], index: 0, isViewable: true }],
+      });
+    });
+    act(() => {
+      flashListState.onViewableItemsChanged?.({
+        viewableItems: [{ item: files[10], index: 10, isViewable: true }],
+      });
+    });
+
+    // First window covered indices 0..2 (visible 0 + 2 nearby rows); after the
+    // jump to index 10, those left the new window (8..12) and get demoted.
+    const demoted = mockDemoteThumbnailRequest.mock.calls.map(([id, p]) => [id, p]);
+    expect(demoted).toEqual([
+      ["f1", "background"],
+      ["f2", "background"],
+      ["f3", "background"],
+    ]);
+  });
+
+  it("shows a retry affordance for failed thumbnails and retries with bypassCooldown", async () => {
+    const files = makeFiles(1);
+    mockRequestThumbnail.mockImplementation((file: FitsMetadata) =>
+      Promise.resolve({ fileId: file.id, uri: null, reason: "corrupt" }),
+    );
+
+    render(<ThumbnailGrid files={files} columns={1} />);
+
+    await act(async () => {
+      flashListState.onViewableItemsChanged?.({
+        viewableItems: [{ item: files[0], index: 0, isViewable: true }],
+      });
+      await Promise.resolve();
+    });
+
+    const retry = screen.getByTestId("thumbnail-retry-f1");
+    expect(retry).toBeTruthy();
+    expect(screen.getByText("gallery.thumbnailRetry")).toBeTruthy();
+
+    mockRequestThumbnail.mockClear();
+    await act(async () => {
+      fireEvent.press(retry);
+      await Promise.resolve();
+    });
+
+    expect(mockRequestThumbnail).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "f1" }),
+      "visible",
+      {
+        bypassCooldown: true,
+      },
+    );
   });
 });

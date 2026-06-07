@@ -12,7 +12,14 @@ import {
   getThumbnailSchedulerMetrics,
   type ThumbnailRequestPriority,
 } from "../../lib/gallery/thumbnailScheduler";
+import type { ThumbnailFailureReason } from "../../lib/gallery/thumbnailGenerator";
 import { useFitsStore } from "../../stores/files/useFitsStore";
+
+export interface ThumbnailRequestResult {
+  fileId: string;
+  uri: string | null;
+  reason?: ThumbnailFailureReason;
+}
 
 export function useThumbnailOnDemand() {
   const updateFile = useFitsStore((s) => s.updateFile);
@@ -21,9 +28,10 @@ export function useThumbnailOnDemand() {
     (
       file: FitsMetadata,
       priority: ThumbnailRequestPriority = "background",
-    ): Promise<{ fileId: string; uri: string | null }> => {
+      options?: { bypassCooldown?: boolean },
+    ): Promise<ThumbnailRequestResult> => {
       if (file.sourceType === "audio") {
-        return Promise.resolve({ fileId: file.id, uri: null });
+        return Promise.resolve({ fileId: file.id, uri: null, reason: "skipped" });
       }
 
       const existingUri = resolveThumbnailUri(file.id, file.thumbnailUri);
@@ -34,6 +42,7 @@ export function useThumbnailOnDemand() {
       return enqueueThumbnailRegeneration(file, {
         priority,
         reason: "gallery-on-demand",
+        bypassCooldown: options?.bypassCooldown,
       }).then((result) => {
         if (result.uri) {
           updateFile(result.fileId, { thumbnailUri: result.uri });
