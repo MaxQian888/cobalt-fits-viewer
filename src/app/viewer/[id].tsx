@@ -19,6 +19,9 @@ import { useThumbnail } from "../../hooks/gallery/useThumbnail";
 import { useViewerHotkeys } from "../../hooks/viewer/useViewerHotkeys";
 import { useHapticFeedback } from "../../hooks/common/useHapticFeedback";
 import { useImageCacheWarmup } from "../../hooks/viewer/useImageCacheWarmup";
+import { useGpuRenderCapability } from "../../hooks/viewer/useGpuRenderCapability";
+import { useFitsGpuSource } from "../../hooks/viewer/useFitsGpuSource";
+import { useToneLutImage } from "../../hooks/viewer/useToneLutImage";
 import { PixelInspector } from "../../components/fits/PixelInspector";
 import { RegionSelectOverlay } from "../../components/fits/RegionSelectOverlay";
 import {
@@ -261,6 +264,7 @@ export default function ViewerDetailScreen() {
     regionHistogram,
     processImageSource,
     processImagePreviewSource,
+    processImagePreviewOnlySource,
     getStatsAndHistogram,
     getRegionHistogram,
     clearRegionHistogram,
@@ -329,6 +333,65 @@ export default function ViewerDetailScreen() {
     };
     return luma;
   }, [dimensions, metadata?.sourceType, pixels, rgbChannels]);
+
+  // --- GPU shader rendering path ---
+  // When eligible, the main canvas renders via Skia RuntimeEffect (data texture +
+  // tone LUT) so stretch/level changes are real-time. The JS pipeline then only
+  // produces a small (<=512px) buffer for the minimap and thumbnail.
+  const gpuCapable = useGpuRenderCapability();
+  const viewerRecipeEnabled =
+    !!activeViewerRecipe &&
+    (activeViewerRecipe.scientificNodes.length > 0 || activeViewerRecipe.colorNodes.length > 0);
+  const gpuRenderMode: "luminance" | "true-color" =
+    renderMode === "true-color" ? "true-color" : "luminance";
+  const gpuEligible =
+    gpuCapable &&
+    !!dimensions &&
+    metadata?.sourceType === "fits" &&
+    (gpuRenderMode === "true-color" ? !!rgbChannels : !viewerRecipeEnabled && !!analysisPixels);
+  const gpuSource = useFitsGpuSource({
+    enabled: gpuEligible,
+    mode: gpuRenderMode,
+    pixels: gpuRenderMode === "luminance" ? analysisPixels : null,
+    rgbChannels: gpuRenderMode === "true-color" ? (rgbChannels ?? null) : null,
+    width: dimensions?.width ?? 0,
+    height: dimensions?.height ?? 0,
+  });
+  const gpuLutImage = useToneLutImage({
+    enabled: gpuEligible,
+    mode: gpuRenderMode,
+    source: gpuSource,
+    pixels: gpuRenderMode === "luminance" ? analysisPixels : null,
+    rgbChannels: gpuRenderMode === "true-color" ? (rgbChannels ?? null) : null,
+    width: dimensions?.width ?? 0,
+    height: dimensions?.height ?? 0,
+    stretch,
+    stretchParams,
+    blackPoint,
+    whitePoint,
+    gamma,
+    outputBlack,
+    outputWhite,
+    brightness,
+    contrast,
+    mtfMidtone,
+    curvePreset,
+    colormap,
+    profile: viewerPipelineProfile ?? activeViewerRecipe?.profile,
+  });
+  const gpuActive = gpuEligible && !!gpuSource && !!gpuLutImage;
+  // GPU mode renders at full source resolution; the JS path renders at the
+  // (possibly downsampled) display buffer resolution. Overlays must agree.
+  const renderWidth = dimensions
+    ? gpuActive
+      ? dimensions.width
+      : displayWidth || dimensions.width
+    : 0;
+  const renderHeight = dimensions
+    ? gpuActive
+      ? dimensions.height
+      : displayHeight || dimensions.height
+    : 0;
 
   // Progressive loading phase: 0=reading, 1=parsing, 2=rendering
   const loadingPhase = useMemo(() => {
@@ -811,8 +874,8 @@ export default function ViewerDetailScreen() {
   const handleOneToOne = useCallback(() => {
     const dims = dimensions;
     if (!dims || canvasTransform.canvasWidth <= 0 || canvasTransform.canvasHeight <= 0) return;
-    const imgW = displayWidth || dims.width;
-    const imgH = displayHeight || dims.height;
+    const imgW = renderWidth || dims.width;
+    const imgH = renderHeight || dims.height;
     const target = computeOneToOneScale(
       imgW,
       imgH,
@@ -828,7 +891,7 @@ export default function ViewerDetailScreen() {
       canvasTransform.canvasHeight,
     );
     canvasRef.current?.setTransform(x, y, target);
-  }, [canvasTransform, dimensions, displayWidth, displayHeight]);
+  }, [canvasTransform, dimensions, renderWidth, renderHeight]);
 
   const handlePan = useCallback(
     (dx: number, dy: number) => {
@@ -1161,6 +1224,40 @@ export default function ViewerDetailScreen() {
             recipe: activeViewerRecipe,
           };
 
+    if (gpuActive) {
+      // The GPU shader path drives the main canvas in real time; the JS render
+      // only feeds the minimap/thumbnail with a small buffer. No debounce needed
+      // for new data; param changes keep the debounce to avoid minimap churn.
+      const previewParams = {
+        renderMode,
+        sourceType: sourceType ?? null,
+        pixels: pixels ?? null,
+        rgbChannels: rgbChannels ?? null,
+        width: dimensions.width,
+        height: dimensions.height,
+        stretch,
+        colormap,
+        blackPoint,
+        whitePoint,
+        gamma,
+        outputBlack,
+        outputWhite,
+        brightness,
+        contrast,
+        mtfMidtone,
+        curvePreset,
+        stretchParams,
+      };
+      if (isNewRenderData) {
+        processImagePreviewOnlySource(previewParams);
+        return;
+      }
+      const timer = setTimeout(() => {
+        processImagePreviewOnlySource(previewParams);
+      }, settingsDebounce);
+      return () => clearTimeout(timer);
+    }
+
     if (isNewRenderData) {
       if (useHighQualityPreview) {
         processImageSource({
@@ -1257,8 +1354,10 @@ export default function ViewerDetailScreen() {
     useHighQualityPreview,
     renderMode === "true-color" ? null : viewerPipelineProfile,
     renderMode === "true-color" ? null : activeViewerRecipe,
+    gpuActive,
     processImageSource,
     processImagePreviewSource,
+    processImagePreviewOnlySource,
     settingsDebounce,
   ]);
 
@@ -1269,21 +1368,24 @@ export default function ViewerDetailScreen() {
     }
   }, [analysisPixels, rgbChannels, getStatsAndHistogram]);
 
-  // Auto-generate thumbnail on first view if missing
+  // Auto-generate thumbnail on first view if missing.
+  // Use the buffer's actual dimensions — under the GPU path the JS buffer is a
+  // downsampled preview that no longer matches the source dimensions.
   useEffect(() => {
     if (!file || file.thumbnailUri || !rgbaData || !dimensions) return;
+    const bufferWidth = displayWidth || dimensions.width;
+    const bufferHeight = displayHeight || dimensions.height;
+    if (rgbaData.length !== bufferWidth * bufferHeight * 4) return;
     let cancelled = false;
-    void generateThumbnailAsync(file.id, rgbaData, dimensions.width, dimensions.height).then(
-      (thumbUri) => {
-        if (!cancelled && thumbUri) {
-          updateFile(file.id, { thumbnailUri: thumbUri });
-        }
-      },
-    );
+    void generateThumbnailAsync(file.id, rgbaData, bufferWidth, bufferHeight).then((thumbUri) => {
+      if (!cancelled && thumbUri) {
+        updateFile(file.id, { thumbnailUri: thumbUri });
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [file, rgbaData, dimensions, generateThumbnailAsync, updateFile]);
+  }, [file, rgbaData, dimensions, displayWidth, displayHeight, generateThumbnailAsync, updateFile]);
 
   const pixelValue =
     analysisPixels && dimensions && cursorX >= 0 && cursorY >= 0
@@ -1547,10 +1649,13 @@ export default function ViewerDetailScreen() {
             <FitsCanvas
               ref={canvasRef}
               rgbaData={rgbaData}
-              width={displayWidth || dimensions.width}
-              height={displayHeight || dimensions.height}
+              width={renderWidth || dimensions.width}
+              height={renderHeight || dimensions.height}
               sourceWidth={dimensions.width}
               sourceHeight={dimensions.height}
+              gpuDataImage={gpuActive ? gpuSource?.dataImage : null}
+              gpuLutImage={gpuActive ? gpuLutImage : null}
+              gpuMode={gpuActive ? gpuRenderMode : null}
               showGrid={showGrid}
               showCrosshair={showCrosshair}
               cursorX={cursorX}
@@ -1623,8 +1728,8 @@ export default function ViewerDetailScreen() {
               <View className="absolute inset-0" pointerEvents="none">
                 <AstrometryAnnotationOverlay
                   annotations={latestSolvedJob.result.annotations}
-                  renderWidth={displayWidth || dimensions.width}
-                  renderHeight={displayHeight || dimensions.height}
+                  renderWidth={renderWidth || dimensions.width}
+                  renderHeight={renderHeight || dimensions.height}
                   sourceWidth={dimensions.width}
                   sourceHeight={dimensions.height}
                   transform={canvasTransform}
@@ -1639,8 +1744,8 @@ export default function ViewerDetailScreen() {
               <View className="absolute inset-0" pointerEvents="none">
                 <CoordinateGridOverlay
                   calibration={calibration}
-                  renderWidth={displayWidth || dimensions.width}
-                  renderHeight={displayHeight || dimensions.height}
+                  renderWidth={renderWidth || dimensions.width}
+                  renderHeight={renderHeight || dimensions.height}
                   sourceWidth={dimensions.width}
                   sourceHeight={dimensions.height}
                   transform={canvasTransform}
@@ -1654,8 +1759,8 @@ export default function ViewerDetailScreen() {
               <View className="absolute inset-0" pointerEvents="none">
                 <ConstellationOverlay
                   calibration={calibration}
-                  renderWidth={displayWidth || dimensions.width}
-                  renderHeight={displayHeight || dimensions.height}
+                  renderWidth={renderWidth || dimensions.width}
+                  renderHeight={renderHeight || dimensions.height}
                   sourceWidth={dimensions.width}
                   sourceHeight={dimensions.height}
                   transform={canvasTransform}
@@ -1669,8 +1774,8 @@ export default function ViewerDetailScreen() {
               <MeasurementOverlay
                 measurements={measurement.measurements}
                 pendingPoint={measurement.pendingPoint}
-                renderWidth={displayWidth || dimensions.width}
-                renderHeight={displayHeight || dimensions.height}
+                renderWidth={renderWidth || dimensions.width}
+                renderHeight={renderHeight || dimensions.height}
                 sourceWidth={dimensions.width}
                 sourceHeight={dimensions.height}
                 transform={canvasTransform}
@@ -1692,8 +1797,8 @@ export default function ViewerDetailScreen() {
             {/* Region selection overlay */}
             {isRegionSelectActive && dimensions && (
               <RegionSelectOverlay
-                renderWidth={displayWidth || dimensions.width}
-                renderHeight={displayHeight || dimensions.height}
+                renderWidth={renderWidth || dimensions.width}
+                renderHeight={renderHeight || dimensions.height}
                 sourceWidth={dimensions.width}
                 sourceHeight={dimensions.height}
                 containerWidth={canvasTransform.canvasWidth || 300}
@@ -1740,8 +1845,8 @@ export default function ViewerDetailScreen() {
               translateY={canvasTransform.translateY}
               canvasWidth={canvasTransform.canvasWidth}
               canvasHeight={canvasTransform.canvasHeight}
-              imageWidth={displayWidth || dimensions.width}
-              imageHeight={displayHeight || dimensions.height}
+              imageWidth={renderWidth || dimensions.width}
+              imageHeight={renderHeight || dimensions.height}
               bottomOffset={zoomControlsBottomOffset}
               onSetTransform={(tx, ty, s) => canvasRef.current?.setTransform(tx, ty, s)}
             />

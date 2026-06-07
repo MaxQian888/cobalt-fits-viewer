@@ -542,14 +542,27 @@ jest.mock("@shopify/react-native-skia", () => ({
     Image: {
       MakeImage: jest.fn(),
     },
+    RuntimeEffect: {
+      Make: jest.fn(() => null),
+    },
   },
   AlphaType: {
     Opaque: 0,
     Premul: 1,
+    Unpremul: 2,
   },
   ColorType: {
     RGBA_8888: 0,
+    RGBA_F16: 1,
   },
+  FilterMode: {
+    Nearest: 0,
+    Linear: 1,
+  },
+  MipmapMode: {
+    None: 0,
+  },
+  Shader: () => null,
 }));
 
 // Mock react-native-gesture-handler
