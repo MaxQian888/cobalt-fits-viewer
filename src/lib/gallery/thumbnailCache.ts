@@ -16,6 +16,7 @@ import {
 const THUMBNAIL_SUBDIR = "thumbnails";
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 500;
+const MAX_RETRY_DELAY_MS = 4_000;
 
 /**
  * 获取缩略图目录
@@ -308,17 +309,21 @@ export function copyThumbnailToCache(fileId: string, sourceUri: string): string 
 
 /**
  * 从视频文件生成缩略图并保存到缓存（纯函数，不依赖 React 状态）
- * 包含自动重试：最多重试 MAX_RETRIES 次，间隔 RETRY_DELAY_MS 毫秒
+ * 包含自动重试：最多重试 maxRetries 次，指数退避（base * 2^attempt，上限 4s）
  */
 export async function generateVideoThumbnailToCache(
   fileId: string,
   filepath: string,
   timeMs: number,
   qualityPercent: number,
+  retryOptions?: { maxRetries?: number; baseDelayMs?: number },
 ): Promise<string | null> {
   if (Platform.OS === "web") return null;
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  const maxRetries = retryOptions?.maxRetries ?? MAX_RETRIES;
+  const baseDelayMs = retryOptions?.baseDelayMs ?? RETRY_DELAY_MS;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const result = await generateVideoThumbnailAsync(filepath, {
         backend: "expo-video",
@@ -345,12 +350,13 @@ export async function generateVideoThumbnailToCache(
         // fall through to retry / final warning
       }
 
-      if (attempt < MAX_RETRIES) {
+      if (attempt < maxRetries) {
         Logger.debug(
           LOG_TAGS.Thumbnail,
           `Video thumbnail attempt ${attempt + 1} failed for ${fileId}, retrying...`,
         );
-        await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+        const delay = Math.min(baseDelayMs * 2 ** attempt, MAX_RETRY_DELAY_MS);
+        await new Promise((r) => setTimeout(r, delay));
       } else {
         Logger.warn(LOG_TAGS.Thumbnail, `Video thumbnail generation failed for ${fileId}`, error);
       }
