@@ -296,6 +296,40 @@ describe("imageLoadWorkflow", () => {
     expect(isCancelled).toHaveBeenCalledTimes(5);
   });
 
+  it("pre-extracts neighbor pixels so a later load is a pixel-cache hit (instant navigation)", async () => {
+    // Simulates the useImageCacheWarmup contract: warming a neighbor must leave
+    // its FULL pixel data ready in pixelCache, not just the parsed FITS object,
+    // so navigating to it skips both re-parse AND pixel extraction.
+    const neighbor = {
+      filepath: "/tmp/neighbor.fits",
+      filename: "neighbor.fits",
+      fileSize: 20,
+    };
+    const cacheKey = "/tmp/neighbor.fits::20::1700000000000";
+    pipelineMock.parseImageBuffer.mockResolvedValue(
+      createFitsParseResult({
+        pixels: new Float32Array([9, 8, 7, 6]),
+        dimensions: { width: 2, height: 2, depth: 1, isDataCube: false },
+      }),
+    );
+
+    expect(getPixelCache(cacheKey)).toBeNull();
+
+    await warmImageCachesFromFile(neighbor);
+
+    // After warmup the neighbor's pixels are resident — navigation pays nothing.
+    const entry = getPixelCache(cacheKey);
+    expect(entry).not.toBeNull();
+    expect(Array.from(entry?.pixels ?? [])).toEqual([9, 8, 7, 6]);
+
+    // A subsequent warm-up is served straight from caches (no re-read, no re-parse).
+    pipelineMock.parseImageBuffer.mockClear();
+    fileManagerMock.readFileAsArrayBuffer.mockClear();
+    await warmImageCachesFromFile(neighbor);
+    expect(fileManagerMock.readFileAsArrayBuffer).not.toHaveBeenCalled();
+    expect(pipelineMock.parseImageBuffer).not.toHaveBeenCalled();
+  });
+
   it("hydrates pixel cache directly from snapshot helper", async () => {
     const cacheKey = "cache-key";
     const snapshot = createImageLoadCacheEntry(
