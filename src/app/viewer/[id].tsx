@@ -210,6 +210,7 @@ export default function ViewerDetailScreen() {
   const settingsWheelZoomSensitivity = useSettingsStore((s) => s.canvasWheelZoomSensitivity);
   const defaultExportFormat = useSettingsStore((s) => s.defaultExportFormat);
   const useHighQualityPreview = useSettingsStore((s) => s.useHighQualityPreview);
+  const autoStretchOnOpen = useSettingsStore((s) => s.autoStretchOnOpen);
   const imageProcessingProfile = useSettingsStore((s) => s.imageProcessingProfile);
   const viewerApplyEditorRecipe = useSettingsStore((s) => s.viewerApplyEditorRecipe);
   const haptics = useHapticFeedback();
@@ -1170,6 +1171,19 @@ export default function ViewerDetailScreen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file?.id]);
+
+  // Auto-apply STF (screen transfer function) when an image first opens, so it
+  // looks good without a manual "Auto" tap (PixInsight-style). Skipped for files
+  // with a saved viewer preset, and applied at most once per file open.
+  const autoStretchedFileIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoStretchOnOpen) return;
+    if (!file?.id || file.viewerPreset) return;
+    if (!analysisPixels) return;
+    if (autoStretchedFileIdRef.current === file.id) return;
+    autoStretchedFileIdRef.current = file.id;
+    handleAutoStretch();
+  }, [autoStretchOnOpen, file?.id, file?.viewerPreset, analysisPixels, handleAutoStretch]);
 
   useImageCacheWarmup({
     enabled: viewerPreloadNeighbors,

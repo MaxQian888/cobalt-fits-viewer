@@ -1764,6 +1764,8 @@ export default {
     viewerPreloadNeighbors: "Preload Neighbor Images",
     viewerPreloadRadius: "Preload Radius",
     useHighQualityPreview: "High Quality Preview",
+    autoStretchOnOpen: "Auto Stretch on Open",
+    autoStretchOnOpenDesc: "Apply an automatic screen stretch when opening an image",
     frameClassificationTitle: "Frame Classification",
     frameTypes: "Frame Types",
     builtinType: "Built-in",

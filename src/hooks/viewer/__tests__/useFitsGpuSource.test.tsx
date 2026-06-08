@@ -1,18 +1,44 @@
-import { renderHook } from "@testing-library/react-native";
+import { act, renderHook } from "@testing-library/react-native";
 import { Skia, ColorType } from "@shopify/react-native-skia";
 import { useFitsGpuSource } from "../useFitsGpuSource";
 import { useToneLutImage } from "../useToneLutImage";
+import { InteractionManager } from "../../../lib/utils/interactionManager";
 import { float16BitsToFloat32 } from "../../../lib/viewer/gpu/floatTexture";
 import { GPU_LUT_SIZE } from "../../../lib/viewer/gpu/lutBuilder";
 
 const mockMakeImage = Skia.Image.MakeImage as jest.Mock;
 const mockFromBytes = Skia.Data.fromBytes as jest.Mock;
 
+type InteractionTask = Parameters<typeof InteractionManager.runAfterInteractions>[0];
+
 describe("useFitsGpuSource", () => {
+  // Deferred full-texture builds are collected here and flushed manually.
+  const interactionTasks: Array<() => void> = [];
+
+  function flushInteractions() {
+    const pending = interactionTasks.splice(0, interactionTasks.length);
+    act(() => {
+      for (const cb of pending) cb();
+    });
+  }
+
   beforeEach(() => {
     jest.clearAllMocks();
+    interactionTasks.length = 0;
+    jest
+      .spyOn(InteractionManager, "runAfterInteractions")
+      .mockImplementation((task?: InteractionTask) => {
+        if (typeof task === "function") interactionTasks.push(task as () => void);
+        return { cancel: jest.fn(), then: jest.fn(), done: jest.fn() } as ReturnType<
+          typeof InteractionManager.runAfterInteractions
+        >;
+      });
     mockFromBytes.mockImplementation((bytes: Uint8Array) => ({ bytes }));
     mockMakeImage.mockReturnValue({ __skImage: true });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it("packs luminance pixels into an RGBA_F16 image with the pixel extent as domain", () => {
@@ -113,13 +139,13 @@ describe("useFitsGpuSource", () => {
     expect(mockMakeImage).toHaveBeenCalledTimes(2);
   });
 
-  it("downsamples luminance textures that exceed the GPU max dimension", () => {
+  it("paints a 1024px preview first then upgrades to the 4096-capped full texture", () => {
     const width = 5000;
     const height = 1;
     const pixels = new Float32Array(width * height);
     for (let i = 0; i < pixels.length; i++) pixels[i] = i;
 
-    renderHook(() =>
+    const { result } = renderHook(() =>
       useFitsGpuSource({
         enabled: true,
         mode: "luminance",
@@ -130,10 +156,40 @@ describe("useFitsGpuSource", () => {
       }),
     );
 
-    const [info] = mockMakeImage.mock.calls[0];
-    // Longest side capped at 4096; full-res Float32 stays untouched in pixelCache.
-    expect(info.width).toBe(4096);
-    expect(info.height).toBe(1);
+    // Stage 1: low-res preview built synchronously.
+    const previewImage = mockMakeImage.mock.results[0].value;
+    expect(mockMakeImage.mock.calls[0][0].width).toBe(1024);
+    expect(result.current?.dataImage).toBe(previewImage);
+    expect(result.current?.isPreview).toBe(true);
+    // Reported dims are the full target (4096 cap), not the preview.
+    expect(result.current?.width).toBe(4096);
+
+    // Stage 2: full texture built after interactions settle and swapped in.
+    const fullImage = { __full: true };
+    mockMakeImage.mockReturnValue(fullImage);
+    flushInteractions();
+
+    expect(mockMakeImage.mock.calls.at(-1)?.[0].width).toBe(4096);
+    expect(result.current?.dataImage).toBe(fullImage);
+    expect(result.current?.isPreview).toBe(false);
+  });
+
+  it("does not schedule a full-texture upgrade for images within the preview size", () => {
+    const pixels = new Float32Array([0, 25, 50, 75]);
+    const { result } = renderHook(() =>
+      useFitsGpuSource({
+        enabled: true,
+        mode: "luminance",
+        pixels,
+        rgbChannels: null,
+        width: 4,
+        height: 1,
+      }),
+    );
+
+    expect(mockMakeImage).toHaveBeenCalledTimes(1);
+    expect(interactionTasks).toHaveLength(0);
+    expect(result.current?.isPreview).toBe(false);
   });
 
   it("packs true-color channels into RGB with a union extent", () => {
