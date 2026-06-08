@@ -1740,6 +1740,8 @@ export default {
     viewerPreloadNeighbors: "预热相邻图片",
     viewerPreloadRadius: "预热半径",
     useHighQualityPreview: "高质量预览",
+    autoStretchOnOpen: "打开时自动拉伸",
+    autoStretchOnOpenDesc: "打开图像时自动应用屏幕拉伸（STF）",
     frameClassificationTitle: "帧分类规则",
     frameTypes: "帧类型",
     builtinType: "内置",

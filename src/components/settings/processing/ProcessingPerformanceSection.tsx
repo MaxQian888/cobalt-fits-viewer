@@ -43,6 +43,7 @@ export function ProcessingPerformanceSection() {
     viewerPreloadNeighbors,
     viewerPreloadRadius,
     useHighQualityPreview,
+    autoStretchOnOpen,
     setImageProcessingProfile,
     setViewerApplyEditorRecipe,
     setImageProcessingDebounce,
@@ -53,6 +54,7 @@ export function ProcessingPerformanceSection() {
     setViewerPreloadNeighbors,
     setViewerPreloadRadius,
     setUseHighQualityPreview,
+    setAutoStretchOnOpen,
     resetSection,
   } = useSettingsStore(
     useShallow((s) => ({
@@ -66,6 +68,7 @@ export function ProcessingPerformanceSection() {
       viewerPreloadNeighbors: s.viewerPreloadNeighbors,
       viewerPreloadRadius: s.viewerPreloadRadius,
       useHighQualityPreview: s.useHighQualityPreview,
+      autoStretchOnOpen: s.autoStretchOnOpen,
       setImageProcessingProfile: s.setImageProcessingProfile,
       setViewerApplyEditorRecipe: s.setViewerApplyEditorRecipe,
       setImageProcessingDebounce: s.setImageProcessingDebounce,
@@ -76,6 +79,7 @@ export function ProcessingPerformanceSection() {
       setViewerPreloadNeighbors: s.setViewerPreloadNeighbors,
       setViewerPreloadRadius: s.setViewerPreloadRadius,
       setUseHighQualityPreview: s.setUseHighQualityPreview,
+      setAutoStretchOnOpen: s.setAutoStretchOnOpen,
       resetSection: s.resetSection,
     })),
   );
@@ -192,6 +196,15 @@ export function ProcessingPerformanceSection() {
           label={t("settings.useHighQualityPreview")}
           isSelected={useHighQualityPreview}
           onSelectedChange={setUseHighQualityPreview}
+        />
+        <Separator />
+        <SettingsToggleRow
+          testID="e2e-action-settings__processing-toggle-auto-stretch"
+          icon="contrast-outline"
+          label={t("settings.autoStretchOnOpen")}
+          description={t("settings.autoStretchOnOpenDesc")}
+          isSelected={autoStretchOnOpen}
+          onSelectedChange={setAutoStretchOnOpen}
         />
       </SettingsSection>
 

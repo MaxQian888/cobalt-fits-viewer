@@ -264,6 +264,7 @@ export interface SettingsStoreState {
   viewerPreloadNeighbors: boolean;
   viewerPreloadRadius: number;
   useHighQualityPreview: boolean;
+  autoStretchOnOpen: boolean;
   videoAutoplay: boolean;
   videoLoopByDefault: boolean;
   videoMutedByDefault: boolean;
@@ -378,6 +379,7 @@ export interface SettingsStoreState {
   setViewerPreloadNeighbors: (value: boolean) => void;
   setViewerPreloadRadius: (value: number) => void;
   setUseHighQualityPreview: (value: boolean) => void;
+  setAutoStretchOnOpen: (value: boolean) => void;
   setVideoAutoplay: (value: boolean) => void;
   setVideoLoopByDefault: (value: boolean) => void;
   setVideoMutedByDefault: (value: boolean) => void;
@@ -643,6 +645,7 @@ const SECTION_KEYS: Record<SettingsSection, Array<keyof SettingsDataState>> = {
     "viewerPreloadNeighbors",
     "viewerPreloadRadius",
     "useHighQualityPreview",
+    "autoStretchOnOpen",
   ],
   observation: [
     "autoGroupByObject",
@@ -804,6 +807,7 @@ const DEFAULT_SETTINGS: SettingsDataState = {
   viewerPreloadNeighbors: true,
   viewerPreloadRadius: 1,
   useHighQualityPreview: true,
+  autoStretchOnOpen: true,
   videoAutoplay: false,
   videoLoopByDefault: false,
   videoMutedByDefault: false,
@@ -1690,6 +1694,7 @@ export const useSettingsStore = create<SettingsStoreState>()(
       setViewerPreloadNeighbors: (value) => set({ viewerPreloadNeighbors: value }),
       setViewerPreloadRadius: (value) => get().applySettingsPatch({ viewerPreloadRadius: value }),
       setUseHighQualityPreview: (value) => set({ useHighQualityPreview: value }),
+      setAutoStretchOnOpen: (value) => set({ autoStretchOnOpen: value }),
       setVideoAutoplay: (value) => set({ videoAutoplay: value }),
       setVideoLoopByDefault: (value) => set({ videoLoopByDefault: value }),
       setVideoMutedByDefault: (value) => set({ videoMutedByDefault: value }),
