@@ -113,6 +113,29 @@ describe("useFitsGpuSource", () => {
     expect(mockMakeImage).toHaveBeenCalledTimes(2);
   });
 
+  it("downsamples luminance textures that exceed the GPU max dimension", () => {
+    const width = 5000;
+    const height = 1;
+    const pixels = new Float32Array(width * height);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = i;
+
+    renderHook(() =>
+      useFitsGpuSource({
+        enabled: true,
+        mode: "luminance",
+        pixels,
+        rgbChannels: null,
+        width,
+        height,
+      }),
+    );
+
+    const [info] = mockMakeImage.mock.calls[0];
+    // Longest side capped at 4096; full-res Float32 stays untouched in pixelCache.
+    expect(info.width).toBe(4096);
+    expect(info.height).toBe(1);
+  });
+
   it("packs true-color channels into RGB with a union extent", () => {
     const rgbChannels = {
       r: new Float32Array([0, 100]),
