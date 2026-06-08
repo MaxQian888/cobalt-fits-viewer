@@ -251,6 +251,7 @@ export default function ViewerDetailScreen() {
     sourceBuffer,
     dimensions,
     hduList,
+    isDownsampledStream,
     isLoading: isFitsLoading,
     error: fitsError,
     loadFromPath,
@@ -1186,6 +1187,15 @@ export default function ViewerDetailScreen() {
     autoStretchedFileIdRef.current = file.id;
     handleAutoStretch();
   }, [autoStretchOnOpen, file?.id, file?.viewerPreset, analysisPixels, handleAutoStretch]);
+
+  // Disclose the approximate nature of a stream-downsampled large image (once per file).
+  const downsampleNoticeFileIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isDownsampledStream || !file?.id) return;
+    if (downsampleNoticeFileIdRef.current === file.id) return;
+    downsampleNoticeFileIdRef.current = file.id;
+    toast.show({ variant: "default", label: t("viewer.downsampledPreview") });
+  }, [isDownsampledStream, file?.id, toast, t]);
 
   // Dev-only: verify the GPU shader output matches the CPU fitsToRGBA path on this
   // device (proves RGBA_F16 + RuntimeEffect render correctly). No-op in production.

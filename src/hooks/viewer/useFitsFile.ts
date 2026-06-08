@@ -10,13 +10,20 @@ import {
   getHDUList,
   getImageChannels,
   isRgbCube,
+  extractMetadata,
 } from "../../lib/fits/parser";
 import type { FitsMetadata, HeaderKeyword } from "../../lib/fits/types";
 import {
   readFileAsArrayBuffer,
   generateFileId,
   getFileCacheFingerprint,
+  createFileByteRangeReader,
 } from "../../lib/utils/fileManager";
+import {
+  streamingDownsampleFits,
+  type StreamingFitsHeader,
+} from "../../lib/fits/streamingFitsLoader";
+import { isFitsFamilyFilename } from "../../lib/import/fileFormat";
 import { LOG_TAGS, Logger } from "../../lib/logger";
 import type { RasterFrameProvider } from "../../lib/image/tiff/decoder";
 import { parseImageBuffer, type ImageParseResult } from "../../lib/import/imageParsePipeline";
@@ -33,6 +40,44 @@ function yieldToMain(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+// 超过此字节数的未压缩 FITS 走流式降采样加载（避免整文件进内存）。
+const LARGE_FILE_STREAM_THRESHOLD_BYTES = 256 * 1024 * 1024;
+// 流式降采样的显示目标最长边（≤4M 像素 ≈ 16MB Float32，GPU/CPU 都轻松）。
+const STREAM_TARGET_DIM = 2048;
+
+/** 是否应对该文件走流式加载：大体积、未压缩 FITS（.gz/.fz 无法随机读，排除）。 */
+export function shouldStreamLargeFits(
+  filename: string,
+  fileSize: number,
+  thresholdBytes: number = LARGE_FILE_STREAM_THRESHOLD_BYTES,
+): boolean {
+  if (thresholdBytes <= 0 || fileSize < thresholdBytes) return false;
+  if (!isFitsFamilyFilename(filename)) return false;
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".gz") || lower.endsWith(".fz")) return false;
+  return true;
+}
+
+/** 用流式 header 卡片构造 extractMetadata 可消费的最小 FITS 适配器。 */
+function buildStreamingMetadataBase(
+  header: StreamingFitsHeader,
+  fileInfo: { filename: string; filepath: string; fileSize: number },
+  classificationConfig: Parameters<typeof extractMetadata>[2],
+) {
+  const fitsLike = {
+    getHeader: () => ({
+      get: (key: string): string | number | undefined => {
+        const raw = header.cards[key];
+        if (raw === undefined) return undefined;
+        if (/^[TF]$/.test(raw)) return raw;
+        const n = Number(raw);
+        return raw !== "" && Number.isFinite(n) ? n : raw;
+      },
+    }),
+  };
+  return extractMetadata(fitsLike as never, fileInfo, classificationConfig);
+}
+
 interface UseFitsFileReturn {
   fits: FITS | null;
   metadata: FitsMetadata | null;
@@ -44,6 +89,8 @@ interface UseFitsFileReturn {
   sourceBuffer: ArrayBuffer | null;
   dimensions: { width: number; height: number; depth: number; isDataCube: boolean } | null;
   hduList: Array<{ index: number; type: string | null; hasData: boolean }>;
+  /** 当前图像是流式降采样预览（原分辨率不常驻；像素值/统计为近似）。 */
+  isDownsampledStream: boolean;
   isLoading: boolean;
   error: string | null;
   loadFromPath: (filepath: string, filename: string, fileSize: number) => Promise<void>;
@@ -64,6 +111,7 @@ interface FitsFileState {
   dimensions: { width: number; height: number; depth: number; isDataCube: boolean } | null;
   hduList: Array<{ index: number; type: string | null; hasData: boolean }>;
   rasterFrameProvider: RasterFrameProvider | null;
+  isDownsampledStream: boolean;
   isLoading: boolean;
   error: string | null;
 }
@@ -74,11 +122,21 @@ type FitsFileAction =
       type: "LOAD_FITS";
       payload: Omit<
         FitsFileState,
-        "isLoading" | "error" | "pixels" | "rgbChannels" | "rasterFrameProvider"
+        | "isLoading"
+        | "error"
+        | "pixels"
+        | "rgbChannels"
+        | "rasterFrameProvider"
+        | "isDownsampledStream"
       > & { rasterFrameProvider?: RasterFrameProvider | null };
     }
   | { type: "SET_PIXELS"; pixels: Float32Array | null; rgbChannels?: FitsFileState["rgbChannels"] }
-  | { type: "LOAD_RASTER"; payload: Omit<FitsFileState, "isLoading" | "error" | "fits"> }
+  | {
+      type: "LOAD_RASTER";
+      payload: Omit<FitsFileState, "isLoading" | "error" | "fits" | "isDownsampledStream"> & {
+        isDownsampledStream?: boolean;
+      };
+    }
   | {
       type: "LOAD_FRAME";
       payload: Partial<
@@ -101,6 +159,7 @@ const initialFitsState: FitsFileState = {
   dimensions: null,
   hduList: [],
   rasterFrameProvider: null,
+  isDownsampledStream: false,
   isLoading: false,
   error: null,
 };
@@ -122,6 +181,7 @@ function fitsFileReducer(state: FitsFileState, action: FitsFileAction): FitsFile
         hduList: action.payload.hduList,
         rasterFrameProvider: action.payload.rasterFrameProvider ?? null,
         rgbChannels: null,
+        isDownsampledStream: false,
       };
     case "SET_PIXELS":
       return {
@@ -143,6 +203,7 @@ function fitsFileReducer(state: FitsFileState, action: FitsFileAction): FitsFile
         dimensions: action.payload.dimensions,
         hduList: action.payload.hduList,
         rasterFrameProvider: action.payload.rasterFrameProvider,
+        isDownsampledStream: action.payload.isDownsampledStream ?? false,
       };
     case "LOAD_FRAME":
       return { ...state, ...action.payload };
@@ -337,11 +398,79 @@ export function useFitsFile(): UseFitsFileReturn {
     [toFullMetadata],
   );
 
+  const loadStreamingFits = useCallback(
+    async (filepath: string, filename: string, fileSize: number): Promise<boolean> => {
+      const reader = createFileByteRangeReader(filepath);
+      try {
+        const result = await streamingDownsampleFits(reader.read, {
+          targetMaxDim: STREAM_TARGET_DIM,
+        });
+        const metadataBase = buildStreamingMetadataBase(
+          result.header,
+          { filename, filepath, fileSize },
+          frameClassificationConfig,
+        );
+        const metadata = toFullMetadata({
+          metadataBase,
+          sourceType: "fits",
+          sourceFormat: "fits",
+          decodeStatus: "ready",
+        });
+        dispatch({
+          type: "LOAD_RASTER",
+          payload: {
+            metadata,
+            headers: [],
+            comments: [],
+            history: [],
+            pixels: result.pixels,
+            rgbChannels: null,
+            sourceBuffer: null,
+            dimensions: {
+              width: result.width,
+              height: result.height,
+              depth: 1,
+              isDataCube: false,
+            },
+            hduList: [],
+            rasterFrameProvider: null,
+            isDownsampledStream: true,
+          },
+        });
+        return true;
+      } catch (e) {
+        Logger.warn(LOG_TAGS.FitsFile, `Streaming downsample failed: ${filename}`, e);
+        return false;
+      } finally {
+        reader.close();
+      }
+    },
+    [frameClassificationConfig, toFullMetadata],
+  );
+
   const loadFromPath = useCallback(
     async (filepath: string, filename: string, fileSize: number) => {
       dispatch({ type: "LOAD_START" });
       try {
         await yieldToMain();
+
+        // Very large uncompressed FITS: stream-downsample so the whole file
+        // never enters memory. The downsampled image is presented as a normal
+        // (smaller) image — pixel values and stats are approximate.
+        if (shouldStreamLargeFits(filename, fileSize)) {
+          const loaded = await loadStreamingFits(filepath, filename, fileSize);
+          if (loaded) {
+            Logger.info(LOG_TAGS.FitsFile, `Loaded (streaming downsample): ${filename}`, {
+              fileSize,
+            });
+            return;
+          }
+          Logger.warn(
+            LOG_TAGS.FitsFile,
+            `Streaming load failed, falling back to full read: ${filename}`,
+          );
+        }
+
         const fingerprint = getFileCacheFingerprint(filepath, fileSize);
         const cacheKey = fingerprint.cacheKey;
         if (fingerprint.strictUsable) {
@@ -393,7 +522,7 @@ export function useFitsFile(): UseFitsFileReturn {
         dispatch({ type: "LOAD_END" });
       }
     },
-    [applyImageLoadCacheSnapshot, applyParsedResult, frameClassificationConfig],
+    [applyImageLoadCacheSnapshot, applyParsedResult, frameClassificationConfig, loadStreamingFits],
   );
 
   const loadFromBuffer = useCallback(
@@ -514,6 +643,7 @@ export function useFitsFile(): UseFitsFileReturn {
     sourceBuffer: state.sourceBuffer,
     dimensions: state.dimensions,
     hduList: state.hduList,
+    isDownsampledStream: state.isDownsampledStream,
     isLoading: state.isLoading,
     error: state.error,
     loadFromPath,
