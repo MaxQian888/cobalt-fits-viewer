@@ -22,6 +22,8 @@ import { useImageCacheWarmup } from "../../hooks/viewer/useImageCacheWarmup";
 import { useGpuRenderCapability } from "../../hooks/viewer/useGpuRenderCapability";
 import { useFitsGpuSource } from "../../hooks/viewer/useFitsGpuSource";
 import { useToneLutImage } from "../../hooks/viewer/useToneLutImage";
+import { useGpuParitySelfCheck } from "../../hooks/viewer/useGpuParitySelfCheck";
+import type { GpuParityReport } from "../../lib/viewer/gpu/parityCheck";
 import { PixelInspector } from "../../components/fits/PixelInspector";
 import { RegionSelectOverlay } from "../../components/fits/RegionSelectOverlay";
 import {
@@ -1184,6 +1186,40 @@ export default function ViewerDetailScreen() {
     autoStretchedFileIdRef.current = file.id;
     handleAutoStretch();
   }, [autoStretchOnOpen, file?.id, file?.viewerPreset, analysisPixels, handleAutoStretch]);
+
+  // Dev-only: verify the GPU shader output matches the CPU fitsToRGBA path on this
+  // device (proves RGBA_F16 + RuntimeEffect render correctly). No-op in production.
+  const handleGpuParityReport = useCallback(
+    (report: GpuParityReport) => {
+      if (report.reason) return;
+      toast.show({
+        variant: report.ok ? "success" : "danger",
+        label: `GPU parity ${report.ok ? "PASS" : "FAIL"} · Δmax=${report.maxDelta} μ=${report.meanDelta.toFixed(2)}`,
+      });
+    },
+    [toast],
+  );
+  useGpuParitySelfCheck({
+    enabled: gpuActive && gpuRenderMode === "luminance",
+    fileId: file?.id,
+    pixels: analysisPixels,
+    width: dimensions?.width ?? 0,
+    height: dimensions?.height ?? 0,
+    stretch,
+    stretchParams,
+    colormap,
+    blackPoint,
+    whitePoint,
+    gamma,
+    outputBlack,
+    outputWhite,
+    brightness,
+    contrast,
+    mtfMidtone,
+    curvePreset,
+    profile: viewerPipelineProfile ?? activeViewerRecipe?.profile,
+    onReport: handleGpuParityReport,
+  });
 
   useImageCacheWarmup({
     enabled: viewerPreloadNeighbors,
