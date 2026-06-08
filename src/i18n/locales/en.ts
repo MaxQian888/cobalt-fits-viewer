@@ -783,6 +783,7 @@ export default {
     compare: "Compare",
     annotations: "Annotations",
     autoStretch: "Auto",
+    downsampledPreview: "Large image — showing downsampled preview (values are approximate)",
     presetAuto: "Auto",
     presetLinearReset: "Linear Reset",
     presetDeepSky: "Deep Sky",

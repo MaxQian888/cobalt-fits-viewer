@@ -778,6 +778,7 @@ export default {
     compare: "对比",
     annotations: "标注",
     autoStretch: "自动",
+    downsampledPreview: "大图——显示降采样预览（像素值为近似）",
     presetAuto: "自动",
     presetLinearReset: "线性重置",
     presetDeepSky: "深空",

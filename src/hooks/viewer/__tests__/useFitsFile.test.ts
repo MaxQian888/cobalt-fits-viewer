@@ -10,7 +10,26 @@ jest.mock("../../../lib/fits/parser", () => ({
   isRgbCube: jest.fn(() => ({ isRgb: false, width: 0, height: 0 })),
   getImageDimensions: jest.fn(),
   getHDUList: jest.fn(() => [{ index: 0, type: "image", hasData: true }]),
+  extractMetadata: jest.fn((_fits: unknown, fileInfo: { filename: string }) => ({
+    filename: fileInfo.filename,
+    filepath: "/tmp/big.fits",
+    fileSize: 0,
+    bitpix: 16,
+    naxis: 2,
+    naxis1: 8000,
+    naxis2: 6000,
+    frameType: "light",
+    frameTypeSource: "filename",
+  })),
 }));
+
+const mockCreateFileByteRangeReader = jest.fn((_filepath?: string) => ({
+  read: jest.fn(async () => new Uint8Array(0)),
+  close: jest.fn(),
+}));
+const mockStreamingDownsampleFits = jest.fn(
+  (..._args: unknown[]): Promise<unknown> => Promise.resolve(undefined),
+);
 
 jest.mock("../../../lib/utils/fileManager", () => ({
   readFileAsArrayBuffer: jest.fn(),
@@ -21,6 +40,12 @@ jest.mock("../../../lib/utils/fileManager", () => ({
     cacheKey: `${filepath}::${fallbackFileSize ?? 0}::1700000000000`,
     strictUsable: true,
   })),
+  createFileByteRangeReader: (filepath: string) => mockCreateFileByteRangeReader(filepath),
+}));
+
+jest.mock("../../../lib/fits/streamingFitsLoader", () => ({
+  streamingDownsampleFits: (reader: unknown, options: unknown) =>
+    mockStreamingDownsampleFits(reader, options),
 }));
 
 jest.mock("../../../lib/import/imageParsePipeline", () => ({
@@ -361,5 +386,96 @@ describe("useFitsFile", () => {
     expect(fileMock.readFileAsArrayBuffer).toHaveBeenCalledTimes(2);
     expect(pipelineMock.parseImageBuffer).toHaveBeenCalledTimes(2);
     expect(getImageLoadCache("/tmp/a.fits::10")).toBeNull();
+  });
+
+  describe("large-file streaming load", () => {
+    const HUGE = 300 * 1024 * 1024; // > 256MB threshold
+
+    it("stream-downsamples a very large uncompressed FITS instead of full reading", async () => {
+      mockStreamingDownsampleFits.mockResolvedValue({
+        pixels: new Float32Array([1, 2, 3, 4]),
+        width: 2048,
+        height: 1536,
+        dataMin: 0,
+        dataMax: 100,
+        header: { cards: {}, naxis1: 8000, naxis2: 6000, bitpix: 16, dataOffset: 2880 },
+      });
+
+      const { result } = renderHook(() => useFitsFile());
+      await act(async () => {
+        await result.current.loadFromPath("/tmp/big.fits", "big.fits", HUGE);
+      });
+
+      // Streaming path used: no full read, no fitsjs parse.
+      expect(mockCreateFileByteRangeReader).toHaveBeenCalledWith("/tmp/big.fits");
+      expect(mockStreamingDownsampleFits).toHaveBeenCalledTimes(1);
+      expect(fileMock.readFileAsArrayBuffer).not.toHaveBeenCalled();
+      expect(pipelineMock.parseImageBuffer).not.toHaveBeenCalled();
+
+      // Presented as a (downsampled) image with the approximate flag set.
+      expect(result.current.dimensions).toEqual({
+        width: 2048,
+        height: 1536,
+        depth: 1,
+        isDataCube: false,
+      });
+      expect(Array.from(result.current.pixels ?? [])).toEqual([1, 2, 3, 4]);
+      expect(result.current.isDownsampledStream).toBe(true);
+      expect(result.current.metadata?.sourceType).toBe("fits");
+    });
+
+    it("closes the byte-range reader after a streaming load", async () => {
+      const reader = { read: jest.fn(async () => new Uint8Array(0)), close: jest.fn() };
+      mockCreateFileByteRangeReader.mockReturnValueOnce(reader);
+      mockStreamingDownsampleFits.mockResolvedValue({
+        pixels: new Float32Array([1, 2, 3, 4]),
+        width: 2,
+        height: 2,
+        dataMin: 0,
+        dataMax: 4,
+        header: { cards: {}, naxis1: 8000, naxis2: 6000, bitpix: 16, dataOffset: 2880 },
+      });
+
+      const { result } = renderHook(() => useFitsFile());
+      await act(async () => {
+        await result.current.loadFromPath("/tmp/big.fits", "big.fits", HUGE);
+      });
+      expect(reader.close).toHaveBeenCalledTimes(1);
+    });
+
+    it("falls back to the normal full-read path when streaming throws", async () => {
+      mockStreamingDownsampleFits.mockRejectedValue(new Error("read error"));
+      pipelineMock.parseImageBuffer.mockResolvedValue(
+        createFitsParseResult({ metadataBase: { filename: "big.fits" } as any }),
+      );
+
+      const { result } = renderHook(() => useFitsFile());
+      await act(async () => {
+        await result.current.loadFromPath("/tmp/big.fits", "big.fits", HUGE);
+      });
+
+      expect(fileMock.readFileAsArrayBuffer).toHaveBeenCalledTimes(1);
+      expect(pipelineMock.parseImageBuffer).toHaveBeenCalledTimes(1);
+      expect(result.current.isDownsampledStream).toBe(false);
+    });
+
+    it("does not stream small FITS files", async () => {
+      const { result } = renderHook(() => useFitsFile());
+      await act(async () => {
+        await result.current.loadFromPath("/tmp/a.fits", "a.fits", 10);
+      });
+      expect(mockCreateFileByteRangeReader).not.toHaveBeenCalled();
+      expect(mockStreamingDownsampleFits).not.toHaveBeenCalled();
+    });
+
+    it("does not stream large compressed FITS (.gz cannot be range-read)", async () => {
+      const { result } = renderHook(() => useFitsFile());
+      await act(async () => {
+        await result.current.loadFromPath("/tmp/big.fits.gz", "big.fits.gz", HUGE);
+      });
+      expect(mockStreamingDownsampleFits).not.toHaveBeenCalled();
+      // Falls through to the normal load path.
+      expect(fileMock.readFileAsArrayBuffer).toHaveBeenCalled();
+    });
   });
 });
