@@ -171,6 +171,7 @@ function loadThumbnailCacheModule() {
       filepath: string,
       timeMs: number,
       qualityPercent: number,
+      retryOptions?: { maxRetries?: number; baseDelayMs?: number },
     ) => Promise<string | null>;
     downsampleRGBA: (
       rgba: Uint8ClampedArray,
@@ -514,6 +515,70 @@ describe("thumbnailCache", () => {
     });
     expect(result).toBe("/cache/thumbnails/vid-fallback.jpg");
     expect(mockPersistGeneratedVideoThumbnailAsync).not.toHaveBeenCalled();
+  });
+
+  it("retries video thumbnail generation with exponential backoff", async () => {
+    const mod = loadThumbnailCacheModule();
+
+    mockGenerateVideoThumbnailAsync.mockRejectedValue(new Error("backend down"));
+    mockGetPersistableVideoThumbnailUri.mockReturnValue(null);
+
+    const delays: number[] = [];
+    const realSetTimeout = global.setTimeout;
+    const timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(((
+      fn: () => void,
+      ms?: number,
+    ) => {
+      delays.push(ms ?? 0);
+      return realSetTimeout(fn, 0);
+    }) as typeof global.setTimeout);
+
+    try {
+      const result = await mod.generateVideoThumbnailToCache(
+        "vid-backoff",
+        "file:///movie.mp4",
+        1000,
+        80,
+        { maxRetries: 2, baseDelayMs: 100 },
+      );
+
+      expect(result).toBeNull();
+      // 2 retries → delays 100ms then 200ms (base * 2^attempt)
+      expect(delays).toEqual([100, 200]);
+      // primary + fallback per attempt × 3 attempts
+      expect(mockGenerateVideoThumbnailAsync).toHaveBeenCalledTimes(6);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
+  it("caps the video retry backoff delay at 4 seconds", async () => {
+    const mod = loadThumbnailCacheModule();
+
+    mockGenerateVideoThumbnailAsync.mockRejectedValue(new Error("backend down"));
+    mockGetPersistableVideoThumbnailUri.mockReturnValue(null);
+
+    const delays: number[] = [];
+    const realSetTimeout = global.setTimeout;
+    const timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(((
+      fn: () => void,
+      ms?: number,
+    ) => {
+      delays.push(ms ?? 0);
+      return realSetTimeout(fn, 0);
+    }) as typeof global.setTimeout);
+
+    try {
+      await mod.generateVideoThumbnailToCache("vid-cap", "file:///movie.mp4", 1000, 80, {
+        maxRetries: 2,
+        baseDelayMs: 3_000,
+      });
+
+      // 3000 * 2^1 = 6000 → capped at 4000
+      expect(delays).toEqual([3_000, 4_000]);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
   });
 
   it("resolves http thumbnailUri without checking file existence", () => {

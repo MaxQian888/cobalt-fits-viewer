@@ -56,6 +56,8 @@ jest.mock("../../lib/logger", () => ({
     configure: () => {},
     error: () => {},
     info: () => {},
+    warn: () => {},
+    debug: () => {},
   },
   cleanLogExports: () => {},
   initLoggerRuntime: async () => {},

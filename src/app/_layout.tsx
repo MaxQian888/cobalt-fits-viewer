@@ -28,6 +28,8 @@ import { configurePixelCache } from "../lib/cache/pixelCache";
 import { configureImageLoadCache } from "../lib/cache/imageLoadCache";
 import { configureRuntimeDiskCache, prepareRuntimeDiskCache } from "../lib/cache/runtimeDiskCache";
 import { pruneThumbnailCacheWithPolicy } from "../lib/gallery/thumbnailWorkflow";
+import { pruneOrphanThumbnails } from "../lib/gallery/thumbnailCache";
+import { InteractionManager } from "../lib/utils/interactionManager";
 import { useSettingsStore } from "../stores/app/useSettingsStore";
 import { useOnboardingStore } from "../stores/app/useOnboardingStore";
 import { useTargetStore } from "../stores/observation/useTargetStore";
@@ -98,6 +100,41 @@ function TargetIntegrityProvider({ children }: { children: React.ReactNode }) {
 
 function PlanReminderProvider({ children }: { children: React.ReactNode }) {
   usePlanReminders();
+  return <>{children}</>;
+}
+
+/**
+ * 启动后一次性的缩略图维护：文件 store 水合完成、交互空闲后清理
+ * 不再被任何文件引用的孤儿缩略图（崩溃/外部删除遗留）。
+ */
+function ThumbnailMaintenanceProvider({ children }: { children: React.ReactNode }) {
+  useEffect(() => {
+    let hasRun = false;
+
+    const tryRun = () => {
+      if (hasRun || !useFitsStore.persist.hasHydrated()) return;
+      hasRun = true;
+      InteractionManager.runAfterInteractions(() => {
+        try {
+          const knownIds = new Set(useFitsStore.getState().files.map((f) => f.id));
+          const removed = pruneOrphanThumbnails(knownIds);
+          if (removed > 0) {
+            Logger.info("ThumbnailMaintenance", `Removed ${removed} orphan thumbnails on startup`);
+          }
+        } catch (error) {
+          Logger.warn("ThumbnailMaintenance", "Orphan thumbnail sweep failed", error);
+        }
+      });
+    };
+
+    const unsub = useFitsStore.persist.onFinishHydration(tryRun);
+    tryRun();
+
+    return () => {
+      unsub?.();
+    };
+  }, []);
+
   return <>{children}</>;
 }
 
@@ -328,32 +365,34 @@ export default function RootLayout() {
             <AutoSolveProvider>
               <AutoBackupProvider>
                 <TargetIntegrityProvider>
-                  <PlanReminderProvider>
-                    <AnimatedSplashScreen>
-                      <OnboardingGate>
-                        <TooltipGuideProvider>
-                          <ThemedAppContainer>
-                            <StatusBar style={theme === "dark" ? "light" : "dark"} />
-                            <ThemedRootStack />
-                            {e2eMode ? (
-                              <Text
-                                testID="e2e-bootstrap-ready"
-                                style={{
-                                  position: "absolute",
-                                  width: 0,
-                                  height: 0,
-                                  opacity: 0,
-                                }}
-                              >
-                                ready
-                              </Text>
-                            ) : null}
-                            <UpdateBanner />
-                          </ThemedAppContainer>
-                        </TooltipGuideProvider>
-                      </OnboardingGate>
-                    </AnimatedSplashScreen>
-                  </PlanReminderProvider>
+                  <ThumbnailMaintenanceProvider>
+                    <PlanReminderProvider>
+                      <AnimatedSplashScreen>
+                        <OnboardingGate>
+                          <TooltipGuideProvider>
+                            <ThemedAppContainer>
+                              <StatusBar style={theme === "dark" ? "light" : "dark"} />
+                              <ThemedRootStack />
+                              {e2eMode ? (
+                                <Text
+                                  testID="e2e-bootstrap-ready"
+                                  style={{
+                                    position: "absolute",
+                                    width: 0,
+                                    height: 0,
+                                    opacity: 0,
+                                  }}
+                                >
+                                  ready
+                                </Text>
+                              ) : null}
+                              <UpdateBanner />
+                            </ThemedAppContainer>
+                          </TooltipGuideProvider>
+                        </OnboardingGate>
+                      </AnimatedSplashScreen>
+                    </PlanReminderProvider>
+                  </ThumbnailMaintenanceProvider>
                 </TargetIntegrityProvider>
               </AutoBackupProvider>
             </AutoSolveProvider>
