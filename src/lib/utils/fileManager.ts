@@ -139,6 +139,32 @@ export async function readFileAsArrayBuffer(filepath: string): Promise<ArrayBuff
 }
 
 /**
+ * 为流式 FITS 加载创建随机访问字节读取器（基于 expo-file-system FileHandle）。
+ * 返回 read(offset,length) 与 close()；使用方在加载完成后须调用 close 释放句柄。
+ * read 是同步原生读取的薄异步封装，与 streamingFitsLoader 的 ByteRangeReader 契约一致。
+ */
+export function createFileByteRangeReader(filepath: string): {
+  read: (offset: number, length: number) => Promise<Uint8Array>;
+  close: () => void;
+} {
+  const file = new File(filepath);
+  const handle = file.open();
+  return {
+    read: async (offset: number, length: number) => {
+      handle.offset = offset;
+      return handle.readBytes(length);
+    },
+    close: () => {
+      try {
+        handle.close();
+      } catch {
+        // handle may already be closed
+      }
+    },
+  };
+}
+
+/**
  * 列出所有已导入的 FITS 文件
  */
 export function listFitsFiles(): File[] {
