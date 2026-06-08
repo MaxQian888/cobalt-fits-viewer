@@ -9,10 +9,13 @@
 import { useMemo } from "react";
 import { AlphaType, ColorType, Skia, type SkImage } from "@shopify/react-native-skia";
 import { getExtent } from "../../lib/converter/stretchAlgorithms";
+import { downsamplePixels } from "../../lib/converter/formatConverter";
+import { downsampleRgbChannels } from "../../lib/viewer/rendering";
 import {
   computeRgbChannelsExtent,
   packLuminanceToF16Rgba,
   packRgbChannelsToF16Rgba,
+  GPU_MAX_TEXTURE_DIM,
 } from "../../lib/viewer/gpu/floatTexture";
 import type { ViewerRgbChannels } from "../../lib/viewer/renderMode";
 import { LOG_TAGS, Logger } from "../../lib/logger";
@@ -66,18 +69,22 @@ export function useFitsGpuSource(params: {
       if (!rgbChannels) return null;
       const n = Math.min(rgbChannels.r.length, rgbChannels.g.length, rgbChannels.b.length);
       if (n < width * height) return null;
+      // Extent comes from the full-resolution channels so bp/wp stats (computed
+      // on full-res in useToneLutImage) and the texture domain stay consistent.
       const [rawMin, rawMax] = computeRgbChannelsExtent(rgbChannels);
-      const packed = packRgbChannelsToF16Rgba(rgbChannels, rawMin, rawMax);
-      const dataImage = makeF16Image(packed, width, height);
+      const down = downsampleRgbChannels(rgbChannels, width, height, GPU_MAX_TEXTURE_DIM);
+      const packed = packRgbChannelsToF16Rgba(down.channels, rawMin, rawMax);
+      const dataImage = makeF16Image(packed, down.width, down.height);
       if (!dataImage) return null;
-      return { dataImage, rawMin, rawMax, width, height };
+      return { dataImage, rawMin, rawMax, width: down.width, height: down.height };
     }
 
     if (!pixels || pixels.length < width * height) return null;
     const [rawMin, rawMax] = getExtent(pixels);
-    const packed = packLuminanceToF16Rgba(pixels, rawMin, rawMax);
-    const dataImage = makeF16Image(packed, width, height);
+    const down = downsamplePixels(pixels, width, height, GPU_MAX_TEXTURE_DIM);
+    const packed = packLuminanceToF16Rgba(down.pixels, rawMin, rawMax);
+    const dataImage = makeF16Image(packed, down.width, down.height);
     if (!dataImage) return null;
-    return { dataImage, rawMin, rawMax, width, height };
+    return { dataImage, rawMin, rawMax, width: down.width, height: down.height };
   }, [enabled, mode, pixels, rgbChannels, width, height]);
 }

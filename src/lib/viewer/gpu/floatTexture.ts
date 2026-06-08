@@ -12,6 +12,14 @@
 
 import type { ViewerRgbChannels } from "../renderMode";
 
+/**
+ * GPU 数据纹理最长边上限。RGBA_F16 为 8 字节/像素，
+ * 4096² ≈ 134MB，给超大图（如全画幅冷冻相机单帧）封顶 GPU 显存。
+ * 屏幕显示像素远少于此，降采样纹理对观感无影响；
+ * 全精度 Float32 仍保留在 pixelCache 供像素检查/统计/导出。
+ */
+export const GPU_MAX_TEXTURE_DIM = 4096;
+
 const F16_ONE = 0x3c00;
 
 const scratchF32 = new Float32Array(1);
