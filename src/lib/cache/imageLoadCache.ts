@@ -19,6 +19,15 @@ export interface ImageLoadCacheEntry {
   decodeError?: string;
   serInfo?: FitsMetadata["serInfo"];
   sourceBuffer: ArrayBuffer;
+  /**
+   * 栅格图（非 TIFF）解码后的像素数据。FITS 走 pixelCache，TIFF 走
+   * rasterFrameProvider，这两类为 null。没有它，非 TIFF 栅格图从缓存
+   * 快照恢复时会拿到空像素，viewer 只能重新解码甚至卡在加载态。
+   */
+  pixels: Float32Array | null;
+  rgbChannels: { r: Float32Array; g: Float32Array; b: Float32Array } | null;
+  /** 像素为按显示上限降采样后的近似数据。 */
+  isDownsampled: boolean;
 }
 
 interface CacheSlot {
@@ -35,7 +44,15 @@ let maxBytes = DEFAULT_MAX_BYTES;
 const slots: CacheSlot[] = [];
 
 function estimateByteSize(entry: ImageLoadCacheEntry): number {
-  return entry.sourceBuffer.byteLength;
+  let total = entry.sourceBuffer.byteLength;
+  if (entry.pixels) total += entry.pixels.byteLength;
+  if (entry.rgbChannels) {
+    total +=
+      entry.rgbChannels.r.byteLength +
+      entry.rgbChannels.g.byteLength +
+      entry.rgbChannels.b.byteLength;
+  }
+  return total;
 }
 
 function totalBytes(): number {
@@ -78,6 +95,12 @@ export function createImageLoadCacheEntry(
     decodeError: parsed.decodeError,
     serInfo: parsed.serInfo,
     sourceBuffer,
+    // 只为非 TIFF 栅格图保留解码结果；FITS 像素由 pixelCache 管理，
+    // TIFF 帧由 rasterFrameProvider 按需解码。
+    pixels: parsed.sourceType === "raster" && !parsed.rasterFrameProvider ? parsed.pixels : null,
+    rgbChannels:
+      parsed.sourceType === "raster" && !parsed.rasterFrameProvider ? parsed.rgbChannels : null,
+    isDownsampled: parsed.isDownsampled ?? false,
   };
 }
 

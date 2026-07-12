@@ -2,7 +2,7 @@
  * Float32 像素 → RGBA_F16 SkImage（GPU 数据纹理）
  *
  * 渐进式上传：先同步构建一张低分辨率（PREVIEW_TEXTURE_DIM）纹理供首屏秒出，
- * 再在交互空闲后构建全分辨率（GPU_MAX_TEXTURE_DIM 封顶）纹理并替换。两张纹理
+ * 再在交互空闲后做全分辨率降采样 + 打包（GPU_MAX_TEXTURE_DIM 封顶）并替换。两张纹理
  * 共用同一 rawMin/rawMax 归一化域，LUT 不变，切换对用户不可见。
  * 滑块变化不触发任何重建 —— bp/wp/stretch 全部在 LUT（useToneLutImage）里处理。
  * SkImage 不进入 LRU 缓存，随组件卸载由 GC/Skia 回收。
@@ -71,6 +71,20 @@ interface GpuSourceBase {
   buildFull: () => SkImage | null;
 }
 
+/** 与 downsamplePixels 相同的目标尺寸计算（不真正做降采样）。 */
+function computeCappedDims(
+  width: number,
+  height: number,
+  targetMaxDim: number,
+): { width: number; height: number } {
+  const scale = Math.min(targetMaxDim / width, targetMaxDim / height, 1);
+  if (scale >= 1) return { width, height };
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
 export function useFitsGpuSource(params: {
   enabled: boolean;
   mode: GpuRenderMode;
@@ -78,8 +92,13 @@ export function useFitsGpuSource(params: {
   rgbChannels: ViewerRgbChannels | null;
   width: number;
   height: number;
+  /**
+   * 已知的数据值域（如 8-bit 栅格图恒为 [0,1]）。
+   * 传入时跳过全图 min/max 扫描 —— 大图上这是一次可观的主线程开销。
+   */
+  knownExtent?: readonly [number, number] | null;
 }): FitsGpuSource | null {
-  const { enabled, mode, pixels, rgbChannels, width, height } = params;
+  const { enabled, mode, pixels, rgbChannels, width, height, knownExtent } = params;
   const [fullImage, setFullImage] = useState<SkImage | null>(null);
 
   // Stage 1: build the low-res preview synchronously so the first frame paints
@@ -94,7 +113,7 @@ export function useFitsGpuSource(params: {
       if (!rgbChannels) return null;
       const n = Math.min(rgbChannels.r.length, rgbChannels.g.length, rgbChannels.b.length);
       if (n < width * height) return null;
-      const [rawMin, rawMax] = computeRgbChannelsExtent(rgbChannels);
+      const [rawMin, rawMax] = knownExtent ?? computeRgbChannelsExtent(rgbChannels);
       const preview = downsampleRgbChannels(rgbChannels, width, height, PREVIEW_TEXTURE_DIM);
       const previewImage = makeF16Image(
         packRgbChannelsToF16Rgba(preview.channels, rawMin, rawMax),
@@ -102,25 +121,29 @@ export function useFitsGpuSource(params: {
         preview.height,
       );
       if (!previewImage) return null;
-      const full = downsampleRgbChannels(rgbChannels, width, height, GPU_MAX_TEXTURE_DIM);
+      const fullDims = computeCappedDims(width, height, GPU_MAX_TEXTURE_DIM);
       return {
         previewImage,
         rawMin,
         rawMax,
-        fullWidth: full.width,
-        fullHeight: full.height,
+        fullWidth: fullDims.width,
+        fullHeight: fullDims.height,
         needsFull,
-        buildFull: () =>
-          makeF16Image(
+        // The full-resolution downsample + pack is expensive; keep it out of
+        // the render pass and only run it inside the deferred upgrade below.
+        buildFull: () => {
+          const full = downsampleRgbChannels(rgbChannels, width, height, GPU_MAX_TEXTURE_DIM);
+          return makeF16Image(
             packRgbChannelsToF16Rgba(full.channels, rawMin, rawMax),
             full.width,
             full.height,
-          ),
+          );
+        },
       };
     }
 
     if (!pixels || pixels.length < width * height) return null;
-    const [rawMin, rawMax] = getExtent(pixels);
+    const [rawMin, rawMax] = knownExtent ?? getExtent(pixels);
     const preview = downsamplePixels(pixels, width, height, PREVIEW_TEXTURE_DIM);
     const previewImage = makeF16Image(
       packLuminanceToF16Rgba(preview.pixels, rawMin, rawMax),
@@ -128,18 +151,24 @@ export function useFitsGpuSource(params: {
       preview.height,
     );
     if (!previewImage) return null;
-    const full = downsamplePixels(pixels, width, height, GPU_MAX_TEXTURE_DIM);
+    const fullDims = computeCappedDims(width, height, GPU_MAX_TEXTURE_DIM);
     return {
       previewImage,
       rawMin,
       rawMax,
-      fullWidth: full.width,
-      fullHeight: full.height,
+      fullWidth: fullDims.width,
+      fullHeight: fullDims.height,
       needsFull,
-      buildFull: () =>
-        makeF16Image(packLuminanceToF16Rgba(full.pixels, rawMin, rawMax), full.width, full.height),
+      buildFull: () => {
+        const full = downsamplePixels(pixels, width, height, GPU_MAX_TEXTURE_DIM);
+        return makeF16Image(
+          packLuminanceToF16Rgba(full.pixels, rawMin, rawMax),
+          full.width,
+          full.height,
+        );
+      },
     };
-  }, [enabled, mode, pixels, rgbChannels, width, height]);
+  }, [enabled, mode, pixels, rgbChannels, width, height, knownExtent]);
 
   // Stage 2: build the full-resolution texture after interactions so the
   // preview frame paints first. Skipped when the preview already covers the

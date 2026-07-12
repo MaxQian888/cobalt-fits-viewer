@@ -35,6 +35,9 @@ describe("runtimeCaches", () => {
       } as any,
       decodeStatus: "ready",
       sourceBuffer: new ArrayBuffer(4),
+      pixels: null,
+      rgbChannels: null,
+      isDownsampled: false,
     });
     expect(getImageLoadCacheStats().entries).toBe(1);
 

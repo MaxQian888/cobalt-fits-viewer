@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import type { FitsMetadata, FrameClassificationConfig } from "../../lib/fits/types";
 import { isProcessableImageMedia } from "../../lib/import/imageParsePipeline";
 import { warmImageCachesFromFile } from "../../lib/cache/imageLoadWorkflow";
+// 预热产生的缓存条目必须和 viewer 实际加载时的解码参数相同，否则命中的数据不可复用。
+import { RASTER_DISPLAY_MAX_DIM } from "./useFitsFile";
 
 const RECENT_WARMUP_WINDOW_MS = 15_000;
 const globalInFlightWarmups = new Set<string>();
@@ -62,7 +64,10 @@ export function useImageCacheWarmup({
       globalInFlightWarmups.add(dedupeKey);
       globalRecentWarmups.set(dedupeKey, Date.now());
 
-      void warmImageCachesFromFile(candidate, frameClassificationConfig, { isCancelled })
+      void warmImageCachesFromFile(candidate, frameClassificationConfig, {
+        isCancelled,
+        displayMaxDim: RASTER_DISPLAY_MAX_DIM,
+      })
         .catch(() => {
           // best effort warm-up
         })

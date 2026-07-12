@@ -26,6 +26,9 @@ function makeEntry(byteLength: number) {
     } as any,
     decodeStatus: "ready" as const,
     sourceBuffer: new ArrayBuffer(byteLength),
+    pixels: null,
+    rgbChannels: null,
+    isDownsampled: false,
   };
 }
 

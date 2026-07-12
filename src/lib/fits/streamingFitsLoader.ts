@@ -43,6 +43,8 @@ export interface StreamingDownsampleOptions {
   targetMaxDim: number;
   rowsPerChunk?: number;
   isCancelled?: () => boolean;
+  /** 每个分块处理完后回调，fraction ∈ (0,1]，用于加载进度反馈。 */
+  onProgress?: (fraction: number) => void;
 }
 
 function parseCardValue(card: string): { key: string; value: string } | null {
@@ -243,6 +245,8 @@ export async function streamingDownsampleFits(
         outCount[rowBase + dx] += count;
       }
     }
+
+    options.onProgress?.(Math.min(1, (startRow + rows) / H));
   }
 
   const pixels = new Float32Array(dstW * dstH);

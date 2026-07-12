@@ -94,6 +94,7 @@ jest.mock("react-native-gesture-handler", () => {
       handlers: {} as {
         onStart?: (event: Record<string, unknown>) => void;
         onUpdate?: (event: Record<string, unknown>) => void;
+        onChange?: (event: Record<string, unknown>) => void;
         onEnd?: (event: Record<string, unknown>, success?: boolean) => void;
         onBegin?: (event: Record<string, unknown>) => void;
         onFinalize?: () => void;
@@ -106,6 +107,10 @@ jest.mock("react-native-gesture-handler", () => {
       },
       onUpdate: (fn: (event: Record<string, unknown>) => void) => {
         builder.handlers.onUpdate = fn;
+        return builder;
+      },
+      onChange: (fn: (event: Record<string, unknown>) => void) => {
+        builder.handlers.onChange = fn;
         return builder;
       },
       onEnd: (fn: (event: Record<string, unknown>, success?: boolean) => void) => {
@@ -173,7 +178,7 @@ type GestureMockModule = {
     | {
         handlers: {
           onStart?: () => void;
-          onUpdate?: (event: { translationX: number; translationY: number }) => void;
+          onChange?: (event: { changeX: number; changeY: number }) => void;
         };
       }
     | undefined;
@@ -402,7 +407,7 @@ describe("FitsCanvas", () => {
 
     const panGesture = gestureMock.__getPanGesture();
     const pinchGesture = gestureMock.__getPinchGesture();
-    expect(panGesture?.handlers.onUpdate).toBeDefined();
+    expect(panGesture?.handlers.onChange).toBeDefined();
     expect(pinchGesture?.handlers.onStart).toBeDefined();
 
     act(() => {
@@ -412,7 +417,7 @@ describe("FitsCanvas", () => {
     const before = ref.current?.getTransform();
 
     act(() => {
-      panGesture?.handlers.onUpdate?.({ translationX: 80, translationY: 40 });
+      panGesture?.handlers.onChange?.({ changeX: 80, changeY: 40 });
     });
     const after = ref.current?.getTransform();
 

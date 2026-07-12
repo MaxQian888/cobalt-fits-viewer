@@ -24,6 +24,7 @@ import {
   type StreamingFitsHeader,
 } from "../../lib/fits/streamingFitsLoader";
 import { isFitsFamilyFilename } from "../../lib/import/fileFormat";
+import { InteractionManager } from "../../lib/utils/interactionManager";
 import { LOG_TAGS, Logger } from "../../lib/logger";
 import type { RasterFrameProvider } from "../../lib/image/tiff/decoder";
 import { parseImageBuffer, type ImageParseResult } from "../../lib/import/imageParsePipeline";
@@ -40,10 +41,41 @@ function yieldToMain(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/**
+ * 等导航转场等交互结束后再开始重的同步解析，避免推屏动画掉帧。
+ * 带兜底超时：即使交互一直不结束也最多等 timeoutMs。
+ */
+function waitForInteractions(timeoutMs = 300): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    InteractionManager.runAfterInteractions(finish);
+  });
+}
+
 // 超过此字节数的未压缩 FITS 走流式降采样加载（避免整文件进内存）。
 const LARGE_FILE_STREAM_THRESHOLD_BYTES = 256 * 1024 * 1024;
 // 流式降采样的显示目标最长边（≤4M 像素 ≈ 16MB Float32，GPU/CPU 都轻松）。
 const STREAM_TARGET_DIM = 2048;
+// 小于此体积的文件解析极快，无需为转场动画延迟加载。
+const DEFER_FOR_INTERACTIONS_MIN_BYTES = 4 * 1024 * 1024;
+// 栅格图（照片等）显示用途的最长边上限：与 GPU 纹理封顶一致（4096），
+// 超大照片在原生侧先缩放，显示无损、JS 侧像素工作量骤降。
+export const RASTER_DISPLAY_MAX_DIM = 4096;
+
+/** 加载进度：phase 用于 UI 文案，percent 仅在可度量时非空（流式加载）。 */
+export interface FitsLoadProgress {
+  phase: "reading" | "parsing";
+  percent: number | null;
+}
+
+const initialLoadProgress: FitsLoadProgress = { phase: "reading", percent: null };
 
 /** 是否应对该文件走流式加载：大体积、未压缩 FITS（.gz/.fz 无法随机读，排除）。 */
 export function shouldStreamLargeFits(
@@ -92,6 +124,8 @@ interface UseFitsFileReturn {
   /** 当前图像是流式降采样预览（原分辨率不常驻；像素值/统计为近似）。 */
   isDownsampledStream: boolean;
   isLoading: boolean;
+  /** 加载中阶段与可选百分比进度（isLoading 为 true 时有意义）。 */
+  progress: FitsLoadProgress;
   error: string | null;
   loadFromPath: (filepath: string, filename: string, fileSize: number) => Promise<void>;
   loadFromBuffer: (buffer: ArrayBuffer, filename: string, fileSize: number) => Promise<void>;
@@ -113,6 +147,7 @@ interface FitsFileState {
   rasterFrameProvider: RasterFrameProvider | null;
   isDownsampledStream: boolean;
   isLoading: boolean;
+  progress: FitsLoadProgress;
   error: string | null;
 }
 
@@ -123,6 +158,7 @@ type FitsFileAction =
       payload: Omit<
         FitsFileState,
         | "isLoading"
+        | "progress"
         | "error"
         | "pixels"
         | "rgbChannels"
@@ -133,7 +169,10 @@ type FitsFileAction =
   | { type: "SET_PIXELS"; pixels: Float32Array | null; rgbChannels?: FitsFileState["rgbChannels"] }
   | {
       type: "LOAD_RASTER";
-      payload: Omit<FitsFileState, "isLoading" | "error" | "fits" | "isDownsampledStream"> & {
+      payload: Omit<
+        FitsFileState,
+        "isLoading" | "progress" | "error" | "fits" | "isDownsampledStream"
+      > & {
         isDownsampledStream?: boolean;
       };
     }
@@ -143,6 +182,7 @@ type FitsFileAction =
         Pick<FitsFileState, "pixels" | "rgbChannels" | "dimensions" | "headers" | "metadata">
       >;
     }
+  | { type: "SET_PROGRESS"; progress: FitsLoadProgress }
   | { type: "LOAD_ERROR"; error: string }
   | { type: "LOAD_END" }
   | { type: "RESET" };
@@ -161,13 +201,16 @@ const initialFitsState: FitsFileState = {
   rasterFrameProvider: null,
   isDownsampledStream: false,
   isLoading: false,
+  progress: initialLoadProgress,
   error: null,
 };
 
 function fitsFileReducer(state: FitsFileState, action: FitsFileAction): FitsFileState {
   switch (action.type) {
     case "LOAD_START":
-      return { ...state, isLoading: true, error: null };
+      return { ...state, isLoading: true, progress: initialLoadProgress, error: null };
+    case "SET_PROGRESS":
+      return { ...state, progress: action.progress };
     case "LOAD_FITS":
       return {
         ...state,
@@ -294,6 +337,7 @@ export function useFitsFile(): UseFitsFileReturn {
           dimensions: parsed.dimensions,
           hduList: [],
           rasterFrameProvider: parsed.rasterFrameProvider,
+          isDownsampledStream: parsed.isDownsampled ?? false,
         },
       });
     },
@@ -351,8 +395,10 @@ export function useFitsFile(): UseFitsFileReturn {
         return;
       }
 
-      let pixels: Float32Array | null = null;
-      let rgbChannels: { r: Float32Array; g: Float32Array; b: Float32Array } | null = null;
+      // 非 TIFF 栅格图：直接复用缓存快照里的解码结果，避免二次解码。
+      let pixels: Float32Array | null = snapshot.pixels;
+      let rgbChannels: { r: Float32Array; g: Float32Array; b: Float32Array } | null =
+        snapshot.rgbChannels;
       let headers = snapshot.headers;
       let dimensions = snapshot.dimensions;
       let metadata = fullMeta;
@@ -392,6 +438,7 @@ export function useFitsFile(): UseFitsFileReturn {
           dimensions,
           hduList: snapshot.hduList,
           rasterFrameProvider: snapshot.rasterFrameProvider,
+          isDownsampledStream: snapshot.isDownsampled,
         },
       });
     },
@@ -402,8 +449,15 @@ export function useFitsFile(): UseFitsFileReturn {
     async (filepath: string, filename: string, fileSize: number): Promise<boolean> => {
       const reader = createFileByteRangeReader(filepath);
       try {
+        let lastPercent = -1;
         const result = await streamingDownsampleFits(reader.read, {
           targetMaxDim: STREAM_TARGET_DIM,
+          onProgress: (fraction) => {
+            const percent = Math.round(fraction * 100);
+            if (percent === lastPercent) return;
+            lastPercent = percent;
+            dispatch({ type: "SET_PROGRESS", progress: { phase: "reading", percent } });
+          },
         });
         const metadataBase = buildStreamingMetadataBase(
           result.header,
@@ -454,10 +508,14 @@ export function useFitsFile(): UseFitsFileReturn {
       try {
         await yieldToMain();
 
+        const setPhase = (phase: FitsLoadProgress["phase"]) =>
+          dispatch({ type: "SET_PROGRESS", progress: { phase, percent: null } });
+
         // Very large uncompressed FITS: stream-downsample so the whole file
         // never enters memory. The downsampled image is presented as a normal
         // (smaller) image — pixel values and stats are approximate.
         if (shouldStreamLargeFits(filename, fileSize)) {
+          await waitForInteractions();
           const loaded = await loadStreamingFits(filepath, filename, fileSize);
           if (loaded) {
             Logger.info(LOG_TAGS.FitsFile, `Loaded (streaming downsample): ${filename}`, {
@@ -473,6 +531,14 @@ export function useFitsFile(): UseFitsFileReturn {
 
         const fingerprint = getFileCacheFingerprint(filepath, fileSize);
         const cacheKey = fingerprint.cacheKey;
+
+        // Heavy parse ahead (no in-memory snapshot): let the navigation
+        // transition finish first so the push animation doesn't drop frames.
+        const hasMemorySnapshot = fingerprint.strictUsable && !!getImageLoadCache(cacheKey);
+        if (!hasMemorySnapshot && fileSize >= DEFER_FOR_INTERACTIONS_MIN_BYTES) {
+          await waitForInteractions();
+        }
+
         if (fingerprint.strictUsable) {
           const warmedKey = await warmImageCachesFromFile(
             {
@@ -481,6 +547,7 @@ export function useFitsFile(): UseFitsFileReturn {
               fileSize: fingerprint.fileSize || fileSize,
             },
             frameClassificationConfig,
+            { onPhase: setPhase, displayMaxDim: RASTER_DISPLAY_MAX_DIM },
           );
           const imageLoadCached = warmedKey
             ? getImageLoadCache(warmedKey)
@@ -494,12 +561,14 @@ export function useFitsFile(): UseFitsFileReturn {
 
         const resolvedFileSize = fingerprint.fileSize || fileSize;
         const buffer = await readFileAsArrayBuffer(filepath);
+        setPhase("parsing");
         const parsed = await parseImageBuffer({
           buffer,
           filename,
           filepath,
           fileSize: resolvedFileSize,
           frameClassificationConfig,
+          displayMaxDim: RASTER_DISPLAY_MAX_DIM,
         });
         applyParsedResult(parsed, buffer);
 
@@ -530,12 +599,14 @@ export function useFitsFile(): UseFitsFileReturn {
       dispatch({ type: "LOAD_START" });
       try {
         await yieldToMain();
+        dispatch({ type: "SET_PROGRESS", progress: { phase: "parsing", percent: null } });
         const parsed = await parseImageBuffer({
           buffer,
           filename,
           filepath: `memory://${filename}`,
           fileSize,
           frameClassificationConfig,
+          displayMaxDim: RASTER_DISPLAY_MAX_DIM,
         });
         applyParsedResult(parsed, buffer);
         if (parsed.sourceType === "fits") {
@@ -645,6 +716,7 @@ export function useFitsFile(): UseFitsFileReturn {
     hduList: state.hduList,
     isDownsampledStream: state.isDownsampledStream,
     isLoading: state.isLoading,
+    progress: state.progress,
     error: state.error,
     loadFromPath,
     loadFromBuffer,

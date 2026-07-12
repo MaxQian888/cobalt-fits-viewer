@@ -424,6 +424,34 @@ describe("useFitsFile", () => {
       expect(result.current.metadata?.sourceType).toBe("fits");
     });
 
+    it("surfaces streaming progress percent through the hook state", async () => {
+      mockStreamingDownsampleFits.mockImplementation(async (_reader, options) => {
+        const opts = options as { onProgress?: (fraction: number) => void };
+        opts.onProgress?.(0.25);
+        opts.onProgress?.(0.5);
+        return {
+          pixels: new Float32Array([1, 2, 3, 4]),
+          width: 2,
+          height: 2,
+          dataMin: 0,
+          dataMax: 4,
+          header: { cards: {}, naxis1: 8000, naxis2: 6000, bitpix: 16, dataOffset: 2880 },
+        };
+      });
+
+      const { result } = renderHook(() => useFitsFile());
+      await act(async () => {
+        await result.current.loadFromPath("/tmp/big.fits", "big.fits", HUGE);
+      });
+
+      expect(mockStreamingDownsampleFits).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ onProgress: expect.any(Function) }),
+      );
+      // The last reported fraction (50%) remains as the final progress value.
+      expect(result.current.progress).toEqual({ phase: "reading", percent: 50 });
+    });
+
     it("closes the byte-range reader after a streaming load", async () => {
       const reader = { read: jest.fn(async () => new Uint8Array(0)), close: jest.fn() };
       mockCreateFileByteRangeReader.mockReturnValueOnce(reader);

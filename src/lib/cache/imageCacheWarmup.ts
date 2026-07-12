@@ -42,6 +42,9 @@ export async function hydratePixelCacheFromCachedFits(
     },
     decodeStatus: "ready",
     sourceBuffer: new ArrayBuffer(0),
+    pixels: null,
+    rgbChannels: null,
+    isDownsampled: false,
   } as ImageLoadCacheEntry;
 
   return hydratePixelCacheFromImageSnapshot(options.cacheKey, snapshot, {
@@ -55,6 +58,7 @@ export interface WarmImageCachesForFileOptions {
   fileSize: number;
   frameClassificationConfig?: FrameClassificationConfig;
   isCancelled?: () => boolean;
+  displayMaxDim?: number;
 }
 
 export async function warmImageCachesForFile(
@@ -69,6 +73,7 @@ export async function warmImageCachesForFile(
     options.frameClassificationConfig,
     {
       isCancelled: options.isCancelled,
+      displayMaxDim: options.displayMaxDim,
     },
   );
 }

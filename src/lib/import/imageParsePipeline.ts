@@ -46,6 +46,8 @@ export interface ImageParseResult {
   decodeError?: string;
   rgba?: Uint8Array;
   serInfo?: FitsMetadata["serInfo"];
+  /** 像素/通道数据是按 displayMaxDim 降采样后的近似显示数据。 */
+  isDownsampled?: boolean;
 }
 
 export interface ParseImageBufferOptions {
@@ -57,6 +59,12 @@ export interface ParseImageBufferOptions {
   frameClassificationConfig?: FrameClassificationConfig;
   allowDecodeFailureMetadata?: boolean;
   detectedFormat?: SupportedMediaFormat | null;
+  /**
+   * 栅格图像显示用途的最长边上限（仅查看场景传入）。
+   * 超大照片在原生侧先缩放再提取像素，避免全分辨率 JS 转换卡死主线程。
+   * 转换/导出/叠加等需要全分辨率数据的调用方不要传。
+   */
+  displayMaxDim?: number;
 }
 
 export interface ParseImageFileOptions {
@@ -67,6 +75,7 @@ export interface ParseImageFileOptions {
   frameClassificationConfig?: FrameClassificationConfig;
   allowDecodeFailureMetadata?: boolean;
   detectedFormat?: SupportedMediaFormat | null;
+  displayMaxDim?: number;
 }
 
 export interface ImageLikeMediaRecord {
@@ -74,6 +83,14 @@ export interface ImageLikeMediaRecord {
   sourceType?: FitsMetadata["sourceType"];
   mediaKind?: FitsMetadata["mediaKind"];
   decodeStatus?: FitsMetadata["decodeStatus"];
+}
+
+/**
+ * 在两个大的同步阶段之间让出主线程，使加载 UI（进度/动画）有机会渲染，
+ * 也让手势/导航事件得到处理，避免长任务卡顿。
+ */
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function resolveImageFormat(options: ParseImageBufferOptions): SupportedMediaFormat {
@@ -120,9 +137,13 @@ export async function parseImageBuffer(
       detectedFormat,
     });
     const dimensions = getImageDimensions(fits);
+    // Header/structure parse and full-frame pixel extraction are both long
+    // synchronous blocks; yield between them so the UI thread can breathe.
+    await yieldToMain();
     const pixels = await getImagePixels(fits);
     let rgbChannels: { r: Float32Array; g: Float32Array; b: Float32Array } | null = null;
     if (isRgbCube(fits).isRgb) {
+      await yieldToMain();
       const channels = await getImageChannels(fits);
       rgbChannels = channels ? { r: channels.r, g: channels.g, b: channels.b } : null;
     }
@@ -169,6 +190,7 @@ export async function parseImageBuffer(
       filename: options.filename,
       mimeType: options.mimeType ?? undefined,
       formatHint: detectedFormat.id,
+      maxDim: options.displayMaxDim,
     });
 
     return {
@@ -205,6 +227,7 @@ export async function parseImageBuffer(
       decodeStatus: decoded.decodeStatus ?? "ready",
       decodeError: decoded.decodeError,
       rgba: decoded.rgba,
+      isDownsampled: decoded.wasDownsampled ?? false,
     };
   } catch (error) {
     const canPersistDecodeFailure =
@@ -271,6 +294,7 @@ export async function parseImageFile(options: ParseImageFileOptions): Promise<Im
     frameClassificationConfig: options.frameClassificationConfig,
     allowDecodeFailureMetadata: options.allowDecodeFailureMetadata,
     detectedFormat: options.detectedFormat,
+    displayMaxDim: options.displayMaxDim,
   });
 }
 

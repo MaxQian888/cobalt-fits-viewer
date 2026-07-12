@@ -9,7 +9,14 @@
  *   会在异步路径中使用平台能力（expo-image-manipulator）或 Web 端 Canvas/libheif-js 作为回退
  */
 
-import { Skia, AlphaType, ColorType } from "@shopify/react-native-skia";
+import {
+  Skia,
+  AlphaType,
+  ColorType,
+  FilterMode,
+  MipmapMode,
+  type SkImage,
+} from "@shopify/react-native-skia";
 import { Platform } from "react-native";
 import { classifyWithDetail } from "../gallery/frameClassifier";
 import type { FitsMetadata, FrameClassificationConfig, HeaderKeyword } from "../fits/types";
@@ -45,6 +52,8 @@ export interface RasterDecodeResult {
   frameProvider?: RasterFrameProvider;
   decodeStatus?: "ready" | "failed";
   decodeError?: string;
+  /** 为控制内存/CPU，解码结果已被降采样到 maxDim 封顶（像素值为近似显示数据）。 */
+  wasDownsampled?: boolean;
 }
 
 interface ParseRasterAsyncOptions {
@@ -55,6 +64,12 @@ interface ParseRasterAsyncOptions {
   filename?: string;
   mimeType?: string | null;
   formatHint?: SupportedMediaFormatId;
+  /**
+   * 显示用途的最长边上限。超过时在原生侧（Skia）先缩放再读回像素，
+   * 避免对超大照片做全分辨率的 JS 循环与 Float32 分配。
+   * 仅影响 Skia 解码路径；TIFF 专用解码器不受影响。
+   */
+  maxDim?: number;
 }
 
 interface WebDocumentLike {
@@ -187,29 +202,36 @@ function floatArrayToRgbaBytes(raw: Float32Array): Uint8Array {
   return result;
 }
 
-function rgbaToLuma(rgba: Uint8Array): Float32Array {
+// 预计算 byte→[0,1] 查找表，避免每分量一次除法（大图为数千万次）。
+const BYTE_TO_UNIT = (() => {
+  const lut = new Float32Array(256);
+  for (let i = 0; i < 256; i++) lut[i] = i / 255;
+  return lut;
+})();
+
+/**
+ * RGBA 字节 → 亮度 + RGB 三通道 Float32，单遍完成。
+ * 之前 luma 与 channels 各扫一遍全图，融合后减半循环开销。
+ */
+function rgbaToFloatPlanes(rgba: Uint8Array): {
+  luma: Float32Array;
+  channels: { r: Float32Array; g: Float32Array; b: Float32Array };
+} {
   const totalPixels = Math.floor(rgba.length / 4);
   const luma = new Float32Array(totalPixels);
-  for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
-    const r = rgba[i] / 255;
-    const g = rgba[i + 1] / 255;
-    const b = rgba[i + 2] / 255;
-    luma[p] = r * 0.2126 + g * 0.7152 + b * 0.0722;
-  }
-  return luma;
-}
-
-function rgbaToChannels(rgba: Uint8Array): { r: Float32Array; g: Float32Array; b: Float32Array } {
-  const totalPixels = Math.floor(rgba.length / 4);
   const r = new Float32Array(totalPixels);
   const g = new Float32Array(totalPixels);
   const b = new Float32Array(totalPixels);
-  for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
-    r[p] = rgba[i] / 255;
-    g[p] = rgba[i + 1] / 255;
-    b[p] = rgba[i + 2] / 255;
+  for (let i = 0, p = 0; p < totalPixels; i += 4, p++) {
+    const rv = BYTE_TO_UNIT[rgba[i]];
+    const gv = BYTE_TO_UNIT[rgba[i + 1]];
+    const bv = BYTE_TO_UNIT[rgba[i + 2]];
+    r[p] = rv;
+    g[p] = gv;
+    b[p] = bv;
+    luma[p] = rv * 0.2126 + gv * 0.7152 + bv * 0.0722;
   }
-  return { r, g, b };
+  return { luma, channels: { r, g, b } };
 }
 
 function normalizeToByte(value: number, maxValue: number): number {
@@ -312,18 +334,72 @@ async function decodeViaImageJs(
   };
 }
 
-export function parseRasterFromBuffer(buffer: ArrayBuffer): RasterDecodeResult {
+/**
+ * 在原生侧（Skia raster surface）把图像缩放到 maxDim 封顶。
+ * 返回 null 表示无需缩放或缩放失败（调用方回退到全分辨率）。
+ */
+function downscaleSkiaImage(
+  source: SkImage,
+  width: number,
+  height: number,
+  maxDim: number,
+): { image: SkImage; width: number; height: number } | null {
+  const longest = Math.max(width, height);
+  if (longest <= maxDim) return null;
+
+  try {
+    const scale = maxDim / longest;
+    const dstW = Math.max(1, Math.round(width * scale));
+    const dstH = Math.max(1, Math.round(height * scale));
+    const surface = Skia.Surface.Make(dstW, dstH);
+    if (!surface) return null;
+
+    const canvas = surface.getCanvas();
+    canvas.drawImageRectOptions(
+      source,
+      Skia.XYWHRect(0, 0, width, height),
+      Skia.XYWHRect(0, 0, dstW, dstH),
+      FilterMode.Linear,
+      MipmapMode.None,
+      Skia.Paint(),
+    );
+    const snapshot = surface.makeImageSnapshot();
+    const raster = snapshot.makeNonTextureImage() ?? snapshot;
+    return { image: raster, width: dstW, height: dstH };
+  } catch {
+    return null;
+  }
+}
+
+export function parseRasterFromBuffer(
+  buffer: ArrayBuffer,
+  options?: { maxDim?: number },
+): RasterDecodeResult {
   const encoded = Skia.Data.fromBytes(new Uint8Array(buffer));
   const image = Skia.Image.MakeImageFromEncoded(encoded);
   if (!image) {
     throw new Error("Unsupported raster image format");
   }
 
-  const source = image.makeNonTextureImage() ?? image;
-  const width = source.width();
-  const height = source.height();
+  let source = image.makeNonTextureImage() ?? image;
+  let width = source.width();
+  let height = source.height();
   if (width <= 0 || height <= 0) {
     throw new Error("Invalid raster image dimensions");
+  }
+
+  // 超大照片先在原生侧缩放：后续的像素读回、Float32 转换和 GPU 打包
+  // 全部按缩放后的尺寸进行，把 JS 线程工作量降低一个数量级以上。
+  let wasDownsampled = false;
+  const maxDim = options?.maxDim;
+  if (maxDim && maxDim > 0) {
+    const scaled = downscaleSkiaImage(source, width, height, maxDim);
+    if (scaled) {
+      source = scaled.image;
+      width = scaled.width;
+      height = scaled.height;
+      wasDownsampled = true;
+    }
   }
 
   const pixels = source.readPixels(0, 0, {
@@ -338,6 +414,7 @@ export function parseRasterFromBuffer(buffer: ArrayBuffer): RasterDecodeResult {
   }
 
   const rgba = pixels instanceof Uint8Array ? pixels : floatArrayToRgbaBytes(pixels);
+  const planes = rgbaToFloatPlanes(rgba);
   return {
     width,
     height,
@@ -346,10 +423,11 @@ export function parseRasterFromBuffer(buffer: ArrayBuffer): RasterDecodeResult {
     frameIndex: 0,
     bitDepth: 8,
     rgba,
-    pixels: rgbaToLuma(rgba),
-    channels: rgbaToChannels(rgba),
+    pixels: planes.luma,
+    channels: planes.channels,
     headers: [],
     decodeStatus: "ready",
+    wasDownsampled,
   };
 }
 
@@ -587,7 +665,7 @@ export async function parseRasterFromBufferAsync(
   const shouldUseTiffDecoder = options?.preferTiffDecoder !== false && isTiffLikeBuffer(bytes);
   if (!shouldUseTiffDecoder) {
     try {
-      return parseRasterFromBuffer(buffer);
+      return parseRasterFromBuffer(buffer, { maxDim: options?.maxDim });
     } catch (error) {
       const detected =
         options?.formatHint ||
@@ -599,6 +677,7 @@ export async function parseRasterFromBufferAsync(
 
       try {
         const decoded = await decodeViaImageJs(buffer);
+        const planes = rgbaToFloatPlanes(decoded.rgba);
         return {
           width: decoded.width,
           height: decoded.height,
@@ -607,8 +686,8 @@ export async function parseRasterFromBufferAsync(
           frameIndex: 0,
           bitDepth: 8,
           rgba: decoded.rgba,
-          pixels: rgbaToLuma(decoded.rgba),
-          channels: rgbaToChannels(decoded.rgba),
+          pixels: planes.luma,
+          channels: planes.channels,
           headers: [],
           decodeStatus: "ready",
         };
@@ -621,6 +700,7 @@ export async function parseRasterFromBufferAsync(
         const mime = options?.mimeType ?? guessMimeType(detected);
         try {
           const decoded = await decodeViaWebCanvas(buffer, mime);
+          const planes = rgbaToFloatPlanes(decoded.rgba);
           return {
             width: decoded.width,
             height: decoded.height,
@@ -629,14 +709,15 @@ export async function parseRasterFromBufferAsync(
             frameIndex: 0,
             bitDepth: 8,
             rgba: decoded.rgba,
-            pixels: rgbaToLuma(decoded.rgba),
-            channels: rgbaToChannels(decoded.rgba),
+            pixels: planes.luma,
+            channels: planes.channels,
             headers: [],
             decodeStatus: "ready",
           };
         } catch (webError) {
           if (detected === "heic" || detected === "avif") {
             const decoded = await decodeViaLibHeif(buffer);
+            const planes = rgbaToFloatPlanes(decoded.rgba);
             return {
               width: decoded.width,
               height: decoded.height,
@@ -645,8 +726,8 @@ export async function parseRasterFromBufferAsync(
               frameIndex: 0,
               bitDepth: 8,
               rgba: decoded.rgba,
-              pixels: rgbaToLuma(decoded.rgba),
-              channels: rgbaToChannels(decoded.rgba),
+              pixels: planes.luma,
+              channels: planes.channels,
               headers: [],
               decodeStatus: "ready",
             };
@@ -662,7 +743,7 @@ export async function parseRasterFromBufferAsync(
           filename: options?.filename,
         });
         try {
-          return parseRasterFromBuffer(transcoded.pngBuffer);
+          return parseRasterFromBuffer(transcoded.pngBuffer, { maxDim: options?.maxDim });
         } finally {
           transcoded.cleanup?.();
         }
