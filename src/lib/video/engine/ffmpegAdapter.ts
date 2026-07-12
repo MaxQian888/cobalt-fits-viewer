@@ -913,17 +913,23 @@ export function createFfmpegVideoProcessingEngine(): VideoProcessingEngine {
   return new FfmpegVideoProcessingEngine();
 }
 
+function getDirectorySizeRecursive(dir: Directory): number {
+  let totalSize = 0;
+  for (const entry of dir.list()) {
+    if (entry instanceof File) {
+      totalSize += entry.size ?? 0;
+    } else if (entry instanceof Directory) {
+      totalSize += getDirectorySizeRecursive(entry);
+    }
+  }
+  return totalSize;
+}
+
 export async function getVideoProcessingCacheSize(): Promise<number> {
   try {
     const dir = new Directory(Paths.cache, PROCESSING_SUBDIR);
     if (!dir.exists) return 0;
-    let totalSize = 0;
-    for (const entry of dir.list()) {
-      if (entry instanceof File) {
-        totalSize += entry.size ?? 0;
-      }
-    }
-    return totalSize;
+    return getDirectorySizeRecursive(dir);
   } catch {
     return 0;
   }
@@ -934,12 +940,10 @@ export function clearVideoProcessingCache(): void {
     const dir = new Directory(Paths.cache, PROCESSING_SUBDIR);
     if (!dir.exists) return;
     for (const entry of dir.list()) {
-      if (entry instanceof File) {
-        try {
-          entry.delete();
-        } catch {
-          // skip individual file deletion errors
-        }
+      try {
+        entry.delete();
+      } catch {
+        // skip individual entry deletion errors
       }
     }
   } catch {
