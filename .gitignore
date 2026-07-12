@@ -67,4 +67,10 @@ coverage/
 # heroui-agents-md
 .heroui-docs/
 
+# build & run logs
+*.log
+
+# local smoke-test artifacts
+cobalt_smoke.png
+
 nul
