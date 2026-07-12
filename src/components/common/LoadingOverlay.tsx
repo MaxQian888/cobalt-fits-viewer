@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Button, Spinner, useThemeColor } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -58,6 +58,12 @@ export function LoadingOverlay({
   const overlayOpacity = useSharedValue(visible ? 1 : 0);
   const cardScale = useSharedValue(visible ? 1 : 0.96);
 
+  // runOnJS 只能调用 JS 线程定义的函数；在 worklet 回调里内联定义会触发
+  // 原生断言崩溃（isHostFunction failed），必须提升到这里。
+  const unmountAfterExit = useCallback(() => {
+    if (!visibleRef.current) setIsMounted(false);
+  }, []);
+
   useEffect(() => {
     const enterDuration = reducedMotion ? 0 : ENTER_DURATION_MS;
     const exitDuration = reducedMotion ? 0 : EXIT_DURATION_MS;
@@ -79,15 +85,13 @@ export function LoadingOverlay({
       { duration: exitDuration, easing: Easing.in(Easing.cubic) },
       (finished) => {
         if (!finished) return;
-        runOnJS(() => {
-          if (!visibleRef.current) setIsMounted(false);
-        })();
+        runOnJS(unmountAfterExit)();
       },
     );
     cardScale.value = reducedMotion
       ? 1
       : withTiming(0.98, { duration: exitDuration, easing: Easing.in(Easing.cubic) });
-  }, [visible, reducedMotion, overlayOpacity, cardScale]);
+  }, [visible, reducedMotion, overlayOpacity, cardScale, unmountAfterExit]);
 
   const overlayStyle = useAnimatedStyle(() => ({
     opacity: overlayOpacity.value,
