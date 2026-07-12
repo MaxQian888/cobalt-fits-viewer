@@ -59,7 +59,8 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("expo-keep-awake", () => ({
-  useKeepAwake: jest.fn(),
+  activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+  deactivateKeepAwake: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({

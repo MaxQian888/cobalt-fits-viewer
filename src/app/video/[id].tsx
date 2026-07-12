@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVideoPlayerState } from "../../hooks/video/useVideoPlayerState";
 import { ScrollView, StatusBar, Text, View } from "react-native";
-import { useKeepAwake } from "expo-keep-awake";
+import { useSafeKeepAwake } from "../../hooks/common/useSafeKeepAwake";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Tabs, useThemeColor, useToast } from "heroui-native";
@@ -70,7 +70,7 @@ function toMediaExportFormat(
 }
 
 export default function VideoDetailScreen() {
-  useKeepAwake();
+  useSafeKeepAwake();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { t } = useI18n();

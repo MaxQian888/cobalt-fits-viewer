@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { useKeepAwake } from "expo-keep-awake";
+import { useSafeKeepAwake } from "../../hooks/common/useSafeKeepAwake";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Accordion,
@@ -69,7 +69,7 @@ const COLOR_SPACE_OPTIONS: Array<{ value: CompositeColorSpace; label: string }> 
 ];
 
 export default function AdvancedComposeScreen() {
-  useKeepAwake();
+  useSafeKeepAwake();
 
   const router = useRouter();
   const params = useLocalSearchParams<{ sourceId?: string }>();

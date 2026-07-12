@@ -1,5 +1,5 @@
 import { View, Text, Alert } from "react-native";
-import { useKeepAwake } from "expo-keep-awake";
+import { useSafeKeepAwake } from "../../hooks/common/useSafeKeepAwake";
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { Button, Spinner, useThemeColor } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -49,7 +49,7 @@ const EMPTY_TRANSFORM: CanvasTransform = {
 };
 
 export default function EditorDetailScreen() {
-  useKeepAwake();
+  useSafeKeepAwake();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const navigation = useNavigation();
