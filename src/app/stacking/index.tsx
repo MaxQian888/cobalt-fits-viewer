@@ -1,5 +1,5 @@
 import { View, Text, ScrollView, Alert } from "react-native";
-import { useKeepAwake } from "expo-keep-awake";
+import { useSafeKeepAwake } from "../../hooks/common/useSafeKeepAwake";
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { File as FSFile } from "expo-file-system";
 import {
@@ -134,7 +134,7 @@ function toPositiveExposure(value: number | undefined): number | null {
 }
 
 export default function StackingScreen() {
-  useKeepAwake();
+  useSafeKeepAwake();
   const router = useRouter();
   const params = useLocalSearchParams<{ ids?: string | string[] }>();
   const { t } = useI18n();
