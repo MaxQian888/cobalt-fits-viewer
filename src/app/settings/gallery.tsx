@@ -10,6 +10,7 @@ import { SettingsSection } from "../../components/settings";
 import { SettingsRow } from "../../components/common/SettingsRow";
 import { OptionPickerModal } from "../../components/common/OptionPickerModal";
 import { useSettingsPicker } from "../../hooks/common/useSettingsPicker";
+import { useHapticFeedback } from "../../hooks/common/useHapticFeedback";
 
 const GRID_OPTIONS: Array<{ label: string; value: 2 | 3 | 4 }> = [
   { label: "2", value: 2 },
@@ -28,7 +29,7 @@ const THUMB_SIZE_OPTIONS = [
 ];
 const GALLERY_SORT_BY_VALUES = ["name", "date", "size", "object", "filter"] as const;
 const GALLERY_SORT_ORDER_VALUES = ["asc", "desc"] as const;
-const FILE_LIST_STYLE_VALUES = ["grid", "list", "compact"] as const;
+const FILE_LIST_STYLE_VALUES = ["grid", "list", "compact", "folder"] as const;
 const FILE_LIST_GRID_OPTIONS: Array<{ label: string; value: 2 | 3 | 4 }> = [
   { label: "2", value: 2 },
   { label: "3", value: 3 },
@@ -40,6 +41,8 @@ export default function GallerySettingsScreen() {
   const { contentPaddingTop, horizontalPadding } = useResponsiveLayout();
   const insets = useSafeAreaInsets();
   const { activePicker, openPicker, closePicker } = useSettingsPicker();
+  const haptics = useHapticFeedback();
+  const resetSection = useSettingsStore((s) => s.resetSection);
 
   // Gallery settings
   const gridColumns = useSettingsStore((s) => s.defaultGridColumns);
@@ -94,13 +97,19 @@ export default function GallerySettingsScreen() {
     value,
   }));
 
-  const fileListStyleOptions = FILE_LIST_STYLE_VALUES.map((value) => ({
-    label:
+  const fileListStyleLabel = (value: (typeof FILE_LIST_STYLE_VALUES)[number]) =>
+    t(
       value === "grid"
-        ? t("settings.fileListGrid")
+        ? "settings.fileListGrid"
         : value === "list"
-          ? t("settings.fileListList")
-          : t("settings.fileListCompact"),
+          ? "settings.fileListList"
+          : value === "compact"
+            ? "settings.fileListCompact"
+            : "files.folders",
+    );
+
+  const fileListStyleOptions = FILE_LIST_STYLE_VALUES.map((value) => ({
+    label: fileListStyleLabel(value),
     value,
   }));
 
@@ -118,7 +127,13 @@ export default function GallerySettingsScreen() {
         <SettingsHeader title={t("settings.categories.gallery")} />
 
         {/* Grid & Thumbnails */}
-        <SettingsSection title={t("settings.gallery")}>
+        <SettingsSection
+          title={t("settings.gallery")}
+          onReset={() => {
+            haptics.selection();
+            resetSection("gallery");
+          }}
+        >
           <SettingsRow
             testID="e2e-action-settings__gallery-open-grid-columns"
             icon="grid-outline"
@@ -167,13 +182,7 @@ export default function GallerySettingsScreen() {
             testID="e2e-action-settings__gallery-open-file-list-style"
             icon="list-outline"
             label={t("settings.fileListStyle")}
-            value={
-              fileListStyle === "grid"
-                ? t("settings.fileListGrid")
-                : fileListStyle === "list"
-                  ? t("settings.fileListList")
-                  : t("settings.fileListCompact")
-            }
+            value={fileListStyleLabel(fileListStyle)}
             onPress={() => openPicker("fileListStyle")}
           />
           <Separator />

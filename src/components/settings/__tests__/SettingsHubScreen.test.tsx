@@ -12,7 +12,8 @@ jest.mock("../../../i18n/useI18n", () => ({
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../../../app/settings/testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () =>
+    require("../../../app/settings/__tests__/testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -30,8 +31,8 @@ jest.mock("../../../hooks/common/useHapticFeedback", () => ({
 describe("SettingsHubScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    require("../../../app/settings/testUtils").resetMockResponsiveLayout();
-    require("../../../app/settings/testUtils").setMockResponsiveLayout({
+    require("../../../app/settings/__tests__/testUtils").resetMockResponsiveLayout();
+    require("../../../app/settings/__tests__/testUtils").setMockResponsiveLayout({
       horizontalPadding: 16,
     });
   });
@@ -94,7 +95,7 @@ describe("SettingsHubScreen", () => {
   });
 
   it("uses landscape tablet card layout when isLandscapeTablet is true", () => {
-    require("../../../app/settings/testUtils").setMockResponsiveLayout({
+    require("../../../app/settings/__tests__/testUtils").setMockResponsiveLayout({
       isLandscapeTablet: true,
     });
 

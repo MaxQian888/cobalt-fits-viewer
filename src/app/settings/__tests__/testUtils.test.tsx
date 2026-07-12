@@ -9,7 +9,7 @@ import {
   mockSettingsToggleRow,
   resetMockPicker,
   resetMockRouter,
-} from "../testUtils";
+} from "./testUtils";
 
 describe("settings/testUtils", () => {
   it("mockSelectorHook returns selector results from the provided state", () => {

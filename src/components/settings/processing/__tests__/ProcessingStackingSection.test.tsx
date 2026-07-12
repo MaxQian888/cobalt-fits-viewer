@@ -23,40 +23,42 @@ const mockSettingsState = {
 };
 
 jest.mock("../../../../i18n/useI18n", () => ({
-  useI18n: () => require("../../../../app/settings/testUtils").mockUseI18n(),
+  useI18n: () => require("../../../../app/settings/__tests__/testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../../hooks/common/useHapticFeedback", () => ({
-  useHapticFeedback: () => require("../../../../app/settings/testUtils").mockHaptics(),
+  useHapticFeedback: () => require("../../../../app/settings/__tests__/testUtils").mockHaptics(),
 }));
 
 jest.mock("../../../../hooks/common/useSettingsPicker", () => ({
-  useSettingsPicker: () => require("../../../../app/settings/testUtils").mockPicker,
+  useSettingsPicker: () => require("../../../../app/settings/__tests__/testUtils").mockPicker,
 }));
 
 jest.mock("../../../../stores/app/useSettingsStore", () => ({
   useSettingsStore: (selector: (state: typeof mockSettingsState) => unknown) =>
-    require("../../../../app/settings/testUtils").mockSelectorHook(mockSettingsState)(selector),
+    require("../../../../app/settings/__tests__/testUtils").mockSelectorHook(mockSettingsState)(
+      selector,
+    ),
 }));
 
 jest.mock("../../SettingsSection", () => ({
-  SettingsSection: require("../../../../app/settings/testUtils").mockSettingsSection,
+  SettingsSection: require("../../../../app/settings/__tests__/testUtils").mockSettingsSection,
 }));
 
 jest.mock("../../../common/SettingsRow", () => ({
-  SettingsRow: require("../../../../app/settings/testUtils").mockSettingsRow,
+  SettingsRow: require("../../../../app/settings/__tests__/testUtils").mockSettingsRow,
 }));
 
 jest.mock("../../../common/SettingsToggleRow", () => ({
-  SettingsToggleRow: require("../../../../app/settings/testUtils").mockSettingsToggleRow,
+  SettingsToggleRow: require("../../../../app/settings/__tests__/testUtils").mockSettingsToggleRow,
 }));
 
 jest.mock("../../../common/SettingsSliderRow", () => ({
-  SettingsSliderRow: require("../../../../app/settings/testUtils").mockSettingsSliderRow,
+  SettingsSliderRow: require("../../../../app/settings/__tests__/testUtils").mockSettingsSliderRow,
 }));
 
 jest.mock("../../../common/OptionPickerModal", () => ({
-  OptionPickerModal: require("../../../../app/settings/testUtils").mockOptionPickerModal,
+  OptionPickerModal: require("../../../../app/settings/__tests__/testUtils").mockOptionPickerModal,
 }));
 
 jest.mock("../StackingDetectionRows", () => ({
@@ -67,13 +69,13 @@ jest.mock("../StackingDetectionRows", () => ({
 }));
 
 jest.mock("heroui-native", () => ({
-  Separator: require("../../../../app/settings/testUtils").mockSeparator,
+  Separator: require("../../../../app/settings/__tests__/testUtils").mockSeparator,
 }));
 
 describe("ProcessingStackingSection", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    require("../../../../app/settings/testUtils").resetMockPicker();
+    require("../../../../app/settings/__tests__/testUtils").resetMockPicker();
   });
 
   it("renders the stacking section with derived labels and detection rows", () => {
@@ -86,7 +88,7 @@ describe("ProcessingStackingSection", () => {
   });
 
   it("opens the stack method picker and applies selections", () => {
-    const { mockPicker } = require("../../../../app/settings/testUtils");
+    const { mockPicker } = require("../../../../app/settings/__tests__/testUtils");
     mockPicker.activePicker = "stackMethod";
 
     render(<ProcessingStackingSection />);
@@ -110,7 +112,7 @@ describe("ProcessingStackingSection", () => {
   });
 
   it("renders and applies the detection profile picker", () => {
-    require("../../../../app/settings/testUtils").mockPicker.activePicker =
+    require("../../../../app/settings/__tests__/testUtils").mockPicker.activePicker =
       "stackingDetectionProfile";
 
     render(<ProcessingStackingSection />);

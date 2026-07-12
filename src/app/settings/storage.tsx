@@ -1,5 +1,6 @@
+import { useCallback } from "react";
 import { View, ScrollView, Alert } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { Separator } from "heroui-native";
 import { SettingsHeader } from "../../components/settings";
 import * as Haptics from "expo-haptics";
@@ -18,6 +19,7 @@ import { SettingsRow } from "../../components/common/SettingsRow";
 import { SettingsSliderRow } from "../../components/common/SettingsSliderRow";
 import { formatBytes } from "../../lib/utils/format";
 import { useStorageStats } from "../../hooks/common/useStorageStats";
+import { useFileManager } from "../../hooks/files/useFileManager";
 import { checkAndRepairFileSystemIntegrity } from "../../lib/utils/fileSystemIntegrity";
 
 export default function StorageSettingsScreen() {
@@ -109,6 +111,7 @@ export default function StorageSettingsScreen() {
       () => {
         clearCompletedAstrometryJobs();
         haptics.notify(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(t("common.success"), t("settings.cacheCleared"));
       },
     );
   };
@@ -120,6 +123,7 @@ export default function StorageSettingsScreen() {
       () => {
         clearAllAstrometryJobs();
         haptics.notify(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(t("common.success"), t("settings.cacheCleared"));
       },
     );
   };
@@ -135,6 +139,22 @@ export default function StorageSettingsScreen() {
     clearVideoCache,
     clearPixelCache,
   } = useStorageStats();
+  const { emptyTrash } = useFileManager();
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshStorageStats();
+    }, [refreshStorageStats]),
+  );
+
+  const handleEmptyTrash = () => {
+    runDestructiveAction(t("files.emptyTrash"), t("files.emptyTrashConfirm"), async () => {
+      const result = emptyTrash();
+      await refreshStorageStats();
+      haptics.notify(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(t("common.success"), t("files.emptyTrashSuccess", { count: result.deleted }));
+    });
+  };
 
   const handleClearVideoCache = () => {
     runDestructiveAction(
@@ -143,6 +163,7 @@ export default function StorageSettingsScreen() {
       () => {
         clearVideoCache();
         haptics.notify(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(t("common.success"), t("settings.cacheCleared"));
       },
     );
   };
@@ -154,6 +175,7 @@ export default function StorageSettingsScreen() {
       () => {
         clearExportCache();
         haptics.notify(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(t("common.success"), t("settings.cacheCleared"));
       },
     );
   };
@@ -165,6 +187,7 @@ export default function StorageSettingsScreen() {
       () => {
         clearPixelCache();
         haptics.notify(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(t("common.success"), t("settings.cacheCleared"));
       },
     );
   };
@@ -232,6 +255,13 @@ export default function StorageSettingsScreen() {
             icon="trash-bin-outline"
             label={t("settings.trashSize")}
             value={`${breakdown.trashCount} · ${formatBytes(breakdown.trashTotalBytes)}`}
+          />
+          <Separator />
+          <SettingsRow
+            icon="trash-outline"
+            label={t("files.emptyTrash")}
+            onPress={handleEmptyTrash}
+            disabled={breakdown.trashCount === 0}
           />
           <Separator />
           <SettingsRow

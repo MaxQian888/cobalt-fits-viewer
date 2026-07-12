@@ -7,6 +7,7 @@ import * as themePresets from "../../../lib/theme/presets";
 
 const mockSettingsState = {
   language: "en" as "en" | "zh",
+  confirmDestructiveActions: false,
   theme: "system" as "light" | "dark" | "system",
   orientationLock: "landscape" as "default" | "portrait" | "landscape",
   setLanguage: jest.fn(),
@@ -58,25 +59,25 @@ const mockNotify = jest.fn();
 
 jest.mock("../../../stores/app/useSettingsStore", () => ({
   useSettingsStore: (selector: (state: typeof mockSettingsState) => unknown) =>
-    require("../testUtils").mockSelectorHook(mockSettingsState)(selector),
+    require("./testUtils").mockSelectorHook(mockSettingsState)(selector),
 }));
 
 jest.mock("../../../stores/app/useSavedThemesStore", () => ({
   MAX_SAVED_THEMES: 8,
   useSavedThemesStore: (selector: (state: typeof mockSavedThemesState) => unknown) =>
-    require("../testUtils").mockSelectorHook(mockSavedThemesState)(selector),
+    require("./testUtils").mockSelectorHook(mockSavedThemesState)(selector),
 }));
 
 jest.mock("../../../i18n/useI18n", () => ({
-  useI18n: () => require("../testUtils").mockUseI18n(),
+  useI18n: () => require("./testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () => require("./testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => require("../testUtils").mockSafeAreaInsets(),
+  useSafeAreaInsets: () => require("./testUtils").mockSafeAreaInsets(),
 }));
 
 jest.mock("../../../hooks/common/useHapticFeedback", () => ({
@@ -88,7 +89,7 @@ jest.mock("../../../hooks/common/useHapticFeedback", () => ({
 }));
 
 jest.mock("../../../hooks/common/useSettingsPicker", () => ({
-  useSettingsPicker: () => require("../testUtils").mockPicker,
+  useSettingsPicker: () => require("./testUtils").mockPicker,
 }));
 
 jest.mock("../../../components/common/FontProvider", () => ({
@@ -98,7 +99,7 @@ jest.mock("../../../components/common/FontProvider", () => ({
 }));
 
 jest.mock("../../../components/settings", () => {
-  const { mockSettingsHeader: header, mockSettingsSection: section } = require("../testUtils");
+  const { mockSettingsHeader: header, mockSettingsSection: section } = require("./testUtils");
   return {
     SettingsHeader: header,
     SettingsSection: section,
@@ -106,15 +107,15 @@ jest.mock("../../../components/settings", () => {
 });
 
 jest.mock("../../../components/common/SettingsRow", () => ({
-  SettingsRow: require("../testUtils").mockSettingsRow,
+  SettingsRow: require("./testUtils").mockSettingsRow,
 }));
 
 jest.mock("../../../components/common/SettingsToggleRow", () => ({
-  SettingsToggleRow: require("../testUtils").mockSettingsToggleRow,
+  SettingsToggleRow: require("./testUtils").mockSettingsToggleRow,
 }));
 
 jest.mock("../../../components/common/OptionPickerModal", () => ({
-  OptionPickerModal: require("../testUtils").mockOptionPickerModal,
+  OptionPickerModal: require("./testUtils").mockOptionPickerModal,
 }));
 
 jest.mock("@expo/vector-icons", () => ({
@@ -138,12 +139,12 @@ jest.mock("heroui-native", () => {
     mockPressableFeedback: pressableFeedback,
     mockSeparator: separator,
     mockSwitch: switchComponent,
-  } = require("../testUtils");
+  } = require("./testUtils");
   return {
     Accordion: accordion,
     Button: button,
     Card: card,
-    Chip: require("../testUtils").mockChip,
+    Chip: require("./testUtils").mockChip,
     Input: input,
     PressableFeedback: pressableFeedback,
     Separator: separator,
@@ -171,8 +172,9 @@ describe("settings/appearance.tsx route", () => {
     jest.useFakeTimers();
     jest.spyOn(Alert, "alert").mockImplementation(() => {});
     jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" } as never);
-    require("../testUtils").resetMockPicker();
+    require("./testUtils").resetMockPicker();
     mockSettingsState.language = "en";
+    mockSettingsState.confirmDestructiveActions = false;
     mockSettingsState.theme = "system";
     mockSettingsState.orientationLock = "landscape";
     mockSettingsState.themeColorMode = "preset";
@@ -206,7 +208,7 @@ describe("settings/appearance.tsx route", () => {
   });
 
   it("renders the appearance screen and applies language picker selections", () => {
-    require("../testUtils").mockPicker.activePicker = "language";
+    require("./testUtils").mockPicker.activePicker = "language";
 
     render(<AppearanceSettingsScreen />);
     fireEvent.press(screen.getByTestId("e2e-action-settings__appearance-open-language"));
@@ -231,28 +233,28 @@ describe("settings/appearance.tsx route", () => {
   });
 
   it("opens the remaining display pickers and applies their selections", () => {
-    require("../testUtils").mockPicker.activePicker = "theme";
+    require("./testUtils").mockPicker.activePicker = "theme";
 
     const { rerender } = render(<AppearanceSettingsScreen />);
     fireEvent.press(screen.getByTestId("e2e-action-settings__appearance-open-theme"));
     fireEvent.press(screen.getByTestId("picker-option-settings.theme-light"));
 
-    require("../testUtils").mockPicker.activePicker = "fontFamily";
+    require("./testUtils").mockPicker.activePicker = "fontFamily";
     rerender(<AppearanceSettingsScreen />);
     fireEvent.press(screen.getByTestId("settings-row-settings.fontFamily"));
     fireEvent.press(screen.getByTestId("picker-option-settings.fontFamily-space-grotesk"));
 
-    require("../testUtils").mockPicker.activePicker = "monoFont";
+    require("./testUtils").mockPicker.activePicker = "monoFont";
     rerender(<AppearanceSettingsScreen />);
     fireEvent.press(screen.getByTestId("settings-row-settings.monoFont"));
     fireEvent.press(screen.getByTestId("picker-option-settings.monoFont-system-mono"));
 
-    require("../testUtils").mockPicker.activePicker = "orientation";
+    require("./testUtils").mockPicker.activePicker = "orientation";
     rerender(<AppearanceSettingsScreen />);
     fireEvent.press(screen.getByTestId("settings-row-settings.orientation"));
     fireEvent.press(screen.getByTestId("picker-option-settings.orientation-default"));
 
-    require("../testUtils").mockPicker.activePicker = "themeColorMode";
+    require("./testUtils").mockPicker.activePicker = "themeColorMode";
     rerender(<AppearanceSettingsScreen />);
     fireEvent.press(screen.getByTestId("settings-row-settings.themeColorMode"));
     fireEvent.press(screen.getByTestId("picker-option-settings.themeColorMode-accent"));
@@ -287,8 +289,10 @@ describe("settings/appearance.tsx route", () => {
     fireEvent.press(screen.getByTestId("Blue"));
     fireEvent.press(screen.getByTestId("Green"));
 
-    expect(mockSettingsState.setAccentColor).toHaveBeenCalledWith(null);
+    // Tapping the already-active accent is a no-op (must not exit accent mode).
+    expect(mockSettingsState.setAccentColor).not.toHaveBeenCalledWith(null);
     expect(mockSettingsState.setAccentColor).toHaveBeenCalledWith("green");
+    expect(mockSettingsState.setAccentColor).toHaveBeenCalledTimes(1);
   });
 
   it("updates border width presets in preset mode", () => {
@@ -466,5 +470,94 @@ describe("settings/appearance.tsx route", () => {
     fireEvent.press(screen.getByText("settings.savedThemeSave").parent!);
 
     expect(mockSavedThemesState.saveTheme).not.toHaveBeenCalled();
+  });
+
+  it("disables saving a new theme at capacity but still allows overwriting an existing one", () => {
+    mockSettingsState.themeColorMode = "custom";
+    mockSavedThemesState.themes = Array.from({ length: 8 }, (_, i) => ({
+      name: `Theme ${i}`,
+      colors: DEFAULT_CUSTOM_THEME_COLORS,
+    }));
+
+    render(<AppearanceSettingsScreen />);
+    fireEvent.changeText(screen.getByPlaceholderText("settings.savedThemeNamePlaceholder"), "New");
+    fireEvent.press(screen.getByText("settings.savedThemeSave").parent!);
+
+    expect(mockSavedThemesState.saveTheme).not.toHaveBeenCalled();
+
+    (Alert.alert as jest.Mock).mockImplementation((_t, _m, buttons) => {
+      buttons?.[1]?.onPress?.();
+    });
+    fireEvent.changeText(
+      screen.getByPlaceholderText("settings.savedThemeNamePlaceholder"),
+      "Theme 3",
+    );
+    fireEvent.press(screen.getByText("settings.savedThemeSave").parent!);
+
+    expect(mockSavedThemesState.saveTheme).toHaveBeenCalledWith(
+      "Theme 3",
+      DEFAULT_CUSTOM_THEME_COLORS,
+    );
+  });
+
+  it("asks for confirmation before overwriting an existing saved theme", () => {
+    mockSettingsState.themeColorMode = "custom";
+    mockSavedThemesState.themes = [{ name: "Nebula", colors: DEFAULT_CUSTOM_THEME_COLORS }];
+    (Alert.alert as jest.Mock).mockImplementation((_t, _m, buttons) => {
+      buttons?.[1]?.onPress?.();
+    });
+
+    render(<AppearanceSettingsScreen />);
+    fireEvent.changeText(
+      screen.getByPlaceholderText("settings.savedThemeNamePlaceholder"),
+      "Nebula",
+    );
+    fireEvent.press(screen.getByText("settings.savedThemeSave").parent!);
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "settings.savedThemeSave",
+      'settings.savedThemeOverwriteConfirm:{"name":"Nebula"}',
+      expect.any(Array),
+    );
+    expect(mockSavedThemesState.saveTheme).toHaveBeenCalledWith(
+      "Nebula",
+      DEFAULT_CUSTOM_THEME_COLORS,
+    );
+  });
+
+  it("asks for confirmation before deleting a saved theme when confirmations are enabled", () => {
+    mockSettingsState.themeColorMode = "custom";
+    mockSettingsState.confirmDestructiveActions = true;
+    mockSavedThemesState.themes = [{ name: "Nebula", colors: DEFAULT_CUSTOM_THEME_COLORS }];
+    (Alert.alert as jest.Mock).mockImplementation((_t, _m, buttons) => {
+      buttons?.find((b: { style?: string }) => b.style === "destructive")?.onPress?.();
+    });
+
+    render(<AppearanceSettingsScreen />);
+    fireEvent.press(screen.getAllByLabelText("common.delete")[0]);
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "common.delete",
+      'settings.savedThemeDeleteConfirm:{"name":"Nebula"}',
+      expect.any(Array),
+    );
+    expect(mockSavedThemesState.deleteTheme).toHaveBeenCalledWith("Nebula");
+  });
+
+  it("asks for confirmation before resetting style when confirmations are enabled", () => {
+    mockSettingsState.confirmDestructiveActions = true;
+    (Alert.alert as jest.Mock).mockImplementation((_t, _m, buttons) => {
+      buttons?.find((b: { style?: string }) => b.style === "destructive")?.onPress?.();
+    });
+
+    render(<AppearanceSettingsScreen />);
+    fireEvent.press(screen.getByText("settings.resetStyle").parent!);
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "settings.resetStyle",
+      "settings.resetSectionConfirm",
+      expect.any(Array),
+    );
+    expect(mockSettingsState.resetStyle).toHaveBeenCalledTimes(1);
   });
 });

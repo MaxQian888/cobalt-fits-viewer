@@ -7,7 +7,6 @@ import type { GalleryViewMode, FrameType } from "../../lib/fits/types";
 
 interface GalleryStoreState {
   viewMode: GalleryViewMode;
-  gridColumns: 2 | 3 | 4;
   isSelectionMode: boolean;
   selectedIds: string[];
 
@@ -25,7 +24,6 @@ interface GalleryStoreState {
 
   // Actions
   setViewMode: (mode: GalleryViewMode) => void;
-  setGridColumns: (cols: 2 | 3 | 4) => void;
   setSelectionMode: (mode: boolean) => void;
   toggleSelection: (id: string) => void;
   selectAll: (ids: string[]) => void;
@@ -46,7 +44,6 @@ interface GalleryStoreState {
 
 export const useGalleryStore = create<GalleryStoreState>((set) => ({
   viewMode: "grid",
-  gridColumns: 3,
   isSelectionMode: false,
   selectedIds: [],
 
@@ -62,7 +59,6 @@ export const useGalleryStore = create<GalleryStoreState>((set) => ({
   filterTargetId: "",
 
   setViewMode: (mode) => set({ viewMode: mode }),
-  setGridColumns: (cols) => set({ gridColumns: cols }),
   setSelectionMode: (mode) => set({ isSelectionMode: mode, selectedIds: mode ? [] : [] }),
 
   toggleSelection: (id) =>

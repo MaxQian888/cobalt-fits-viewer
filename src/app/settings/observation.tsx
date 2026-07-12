@@ -10,6 +10,7 @@ import { SettingsSection } from "../../components/settings";
 import { SettingsRow } from "../../components/common/SettingsRow";
 import { OptionPickerModal } from "../../components/common/OptionPickerModal";
 import { useSettingsPicker } from "../../hooks/common/useSettingsPicker";
+import { useHapticFeedback } from "../../hooks/common/useHapticFeedback";
 import type {
   TargetActionControlMode,
   TargetActionSizePreset,
@@ -29,6 +30,8 @@ export default function ObservationSettingsScreen() {
   const { contentPaddingTop, horizontalPadding } = useResponsiveLayout();
   const insets = useSafeAreaInsets();
   const { activePicker, openPicker, closePicker } = useSettingsPicker();
+  const haptics = useHapticFeedback();
+  const resetSection = useSettingsStore((s) => s.resetSection);
 
   // Target settings
   const autoGroupByObject = useSettingsStore((s) => s.autoGroupByObject);
@@ -162,12 +165,25 @@ export default function ObservationSettingsScreen() {
         <SettingsHeader title={t("settings.categories.observation")} />
 
         {/* Target Settings */}
-        <SettingsSection title={t("settings.targetDefaults")}>
+        <SettingsSection
+          title={t("settings.targetDefaults")}
+          onReset={() => {
+            haptics.selection();
+            resetSection("observation");
+          }}
+        >
           <SettingsToggleRow
             icon="telescope-outline"
             label={t("settings.autoGroupByObject")}
             isSelected={autoGroupByObject}
             onSelectedChange={setAutoGroupByObject}
+          />
+          <Separator />
+          <SettingsToggleRow
+            icon="copy-outline"
+            label={t("settings.autoDetectDuplicates")}
+            isSelected={autoDetectDuplicates}
+            onSelectedChange={setAutoDetectDuplicates}
           />
           <Separator />
           <SettingsRow
@@ -224,23 +240,18 @@ export default function ObservationSettingsScreen() {
           <SettingsToggleRow
             icon="text-outline"
             label={t("settings.targetActionAutoScaleFromFont")}
+            description={t("settings.targetActionAutoScaleFromFontDesc")}
             isSelected={targetActionAutoScaleFromFont}
             onSelectedChange={setTargetActionAutoScaleFromFont}
           />
         </SettingsSection>
 
-        {/* Location Settings */}
-        <SettingsSection title={t("location.permission")}>
-          <SettingsToggleRow
-            icon="copy-outline"
-            label={t("settings.autoDetectDuplicates")}
-            isSelected={autoDetectDuplicates}
-            onSelectedChange={setAutoDetectDuplicates}
-          />
-          <Separator />
+        {/* Location & Map Settings */}
+        <SettingsSection title={t("settings.locationAndMap")}>
           <SettingsToggleRow
             icon="location-outline"
             label={t("location.autoTag")}
+            description={t("location.autoTagDesc")}
             isSelected={autoTagLocation}
             onSelectedChange={setAutoTagLocation}
           />
@@ -273,6 +284,7 @@ export default function ObservationSettingsScreen() {
           <SettingsToggleRow
             icon="calendar-outline"
             label={t("settings.calendarSync")}
+            description={t("settings.calendarSyncDesc")}
             isSelected={calendarSyncEnabled}
             onSelectedChange={setCalendarSyncEnabled}
           />

@@ -44,35 +44,37 @@ const mockSettingsState = {
 };
 
 jest.mock("../../../../i18n/useI18n", () => ({
-  useI18n: () => require("../../../../app/settings/testUtils").mockUseI18n(),
+  useI18n: () => require("../../../../app/settings/__tests__/testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../../stores/app/useSettingsStore", () => ({
   useSettingsStore: (selector: (state: typeof mockSettingsState) => unknown) =>
-    require("../../../../app/settings/testUtils").mockSelectorHook(mockSettingsState)(selector),
+    require("../../../../app/settings/__tests__/testUtils").mockSelectorHook(mockSettingsState)(
+      selector,
+    ),
 }));
 
 jest.mock("../../../common/SettingsRow", () => ({
-  SettingsRow: require("../../../../app/settings/testUtils").mockSettingsRow,
+  SettingsRow: require("../../../../app/settings/__tests__/testUtils").mockSettingsRow,
 }));
 
 jest.mock("../../../common/SettingsToggleRow", () => ({
-  SettingsToggleRow: require("../../../../app/settings/testUtils").mockSettingsToggleRow,
+  SettingsToggleRow: require("../../../../app/settings/__tests__/testUtils").mockSettingsToggleRow,
 }));
 
 jest.mock("../../../common/SettingsSliderRow", () => ({
-  SettingsSliderRow: require("../../../../app/settings/testUtils").mockSettingsSliderRow,
+  SettingsSliderRow: require("../../../../app/settings/__tests__/testUtils").mockSettingsSliderRow,
 }));
 
 jest.mock("../../../common/SimpleSlider", () => ({
-  SimpleSlider: require("../../../../app/settings/testUtils").mockSimpleSlider,
+  SimpleSlider: require("../../../../app/settings/__tests__/testUtils").mockSimpleSlider,
 }));
 
 jest.mock("heroui-native", () => {
   const {
     mockChip: chip,
     mockSeparator: separator,
-  } = require("../../../../app/settings/testUtils");
+  } = require("../../../../app/settings/__tests__/testUtils");
   return {
     Chip: chip,
     Separator: separator,

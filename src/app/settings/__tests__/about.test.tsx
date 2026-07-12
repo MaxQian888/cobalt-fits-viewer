@@ -27,15 +27,15 @@ const mockOnboardingState = {
 };
 
 jest.mock("../../../i18n/useI18n", () => ({
-  useI18n: () => require("../testUtils").mockUseI18n(),
+  useI18n: () => require("./testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () => require("./testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => require("../testUtils").mockSafeAreaInsets(),
+  useSafeAreaInsets: () => require("./testUtils").mockSafeAreaInsets(),
 }));
 
 jest.mock("expo-haptics", () => ({
@@ -45,26 +45,37 @@ jest.mock("expo-haptics", () => ({
   },
 }));
 
+const mockPush = jest.fn();
+const mockOpenURL = jest.fn((..._args: unknown[]) => Promise.resolve());
+
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
+jest.mock("expo-linking", () => ({
+  openURL: (...args: unknown[]) => mockOpenURL(...args),
+}));
+
 jest.mock("../../../stores/app/useSettingsStore", () => ({
   useSettingsStore: (selector: (state: typeof mockSettingsState) => unknown) =>
-    require("../testUtils").mockSelectorHook(mockSettingsState)(selector),
+    require("./testUtils").mockSelectorHook(mockSettingsState)(selector),
 }));
 
 jest.mock("../../../stores/app/useOnboardingStore", () => ({
   useOnboardingStore: (selector: (state: typeof mockOnboardingState) => unknown) =>
-    require("../testUtils").mockSelectorHook(mockOnboardingState)(selector),
+    require("./testUtils").mockSelectorHook(mockOnboardingState)(selector),
 }));
 
 jest.mock("../../../hooks/common/useSettingsPicker", () => ({
-  useSettingsPicker: () => require("../testUtils").mockPicker,
+  useSettingsPicker: () => require("./testUtils").mockPicker,
 }));
 
 jest.mock("../../../hooks/common/useHapticFeedback", () => ({
-  useHapticFeedback: () => require("../testUtils").mockHaptics(),
+  useHapticFeedback: () => require("./testUtils").mockHaptics(),
 }));
 
 jest.mock("../../../components/settings", () => {
-  const { mockSettingsHeader: header, mockSettingsSection: section } = require("../testUtils");
+  const { mockSettingsHeader: header, mockSettingsSection: section } = require("./testUtils");
   return {
     SettingsHeader: header,
     SettingsSection: section,
@@ -72,21 +83,21 @@ jest.mock("../../../components/settings", () => {
 });
 
 jest.mock("../../../components/common/SettingsRow", () => ({
-  SettingsRow: require("../testUtils").mockSettingsRow,
+  SettingsRow: require("./testUtils").mockSettingsRow,
 }));
 
 jest.mock("../../../components/common/SettingsToggleRow", () => ({
-  SettingsToggleRow: require("../testUtils").mockSettingsToggleRow,
+  SettingsToggleRow: require("./testUtils").mockSettingsToggleRow,
 }));
 
 jest.mock("../../../components/common/OptionPickerModal", () => ({
-  OptionPickerModal: require("../testUtils").mockOptionPickerModal,
+  OptionPickerModal: require("./testUtils").mockOptionPickerModal,
 }));
 
 jest.mock("../../../components/common/UpdateChecker", () => ({
   UpdateChecker: () => {
     const { Text } = require("react-native");
-    return <Text testID="e2e-action-settings__about-open-licenses">licenses</Text>;
+    return <Text testID="update-checker">update-checker</Text>;
   },
 }));
 
@@ -105,7 +116,7 @@ jest.mock("../../../components/common/LogViewer", () => ({
 }));
 
 jest.mock("heroui-native", () => {
-  const { mockButton: button, mockSeparator: separator } = require("../testUtils");
+  const { mockButton: button, mockSeparator: separator } = require("./testUtils");
   return {
     Button: button,
     Separator: separator,
@@ -115,7 +126,7 @@ jest.mock("heroui-native", () => {
 describe("settings/about.tsx route", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    require("../testUtils").resetMockPicker();
+    require("./testUtils").resetMockPicker();
     mockSettingsState.confirmDestructiveActions = false;
     jest.spyOn(Alert, "alert").mockImplementation(() => {});
   });
@@ -125,7 +136,7 @@ describe("settings/about.tsx route", () => {
   });
 
   it("renders the about screen and applies log level picker selections", () => {
-    require("../testUtils").mockPicker.activePicker = "logLevel";
+    require("./testUtils").mockPicker.activePicker = "logLevel";
 
     render(<Screen />);
     fireEvent.press(screen.getByTestId("picker-option-logs.logMinLevel-warn"));
@@ -135,7 +146,7 @@ describe("settings/about.tsx route", () => {
   });
 
   it("applies log max entries picker selections", () => {
-    require("../testUtils").mockPicker.activePicker = "logMaxEntries";
+    require("./testUtils").mockPicker.activePicker = "logMaxEntries";
 
     render(<Screen />);
     fireEvent.press(screen.getByTestId("picker-option-logs.logMaxEntries-5000"));
@@ -202,5 +213,23 @@ describe("settings/about.tsx route", () => {
     expect(mockSettingsState.setAutoCheckUpdates).toHaveBeenCalledWith(false);
     expect(mockSettingsState.setLogConsoleOutput).toHaveBeenCalledWith(true);
     expect(mockSettingsState.setLogPersistEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it("opens the changelog releases page", () => {
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("e2e-action-settings__about-open-changelog"));
+
+    expect(mockOpenURL).toHaveBeenCalledWith(
+      "https://github.com/ElementAstro/cobalt-fits-viewer/releases",
+    );
+  });
+
+  it("navigates to the licenses screen", () => {
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("e2e-action-settings__about-open-licenses"));
+
+    expect(mockPush).toHaveBeenCalledWith("/settings/licenses");
   });
 });

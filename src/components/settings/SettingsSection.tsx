@@ -1,6 +1,7 @@
-import { View, Text } from "react-native";
+import { View, Text, Alert } from "react-native";
 import { Accordion, Button, Card } from "heroui-native";
 import { useI18n } from "../../i18n/useI18n";
+import { useSettingsStore } from "../../stores/app/useSettingsStore";
 
 export interface SettingsSectionProps {
   title: string;
@@ -18,9 +19,22 @@ export function SettingsSection({
   onReset,
 }: SettingsSectionProps) {
   const { t } = useI18n();
+  const confirmDestructiveActions = useSettingsStore((s) => s.confirmDestructiveActions);
+
+  const handleResetPress = () => {
+    if (!onReset) return;
+    if (!confirmDestructiveActions) {
+      onReset();
+      return;
+    }
+    Alert.alert(t("settings.resetSection"), t("settings.resetSectionConfirm"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("common.reset"), style: "destructive", onPress: () => onReset() },
+    ]);
+  };
 
   const resetButton = onReset ? (
-    <Button variant="ghost" size="sm" onPress={onReset}>
+    <Button variant="ghost" size="sm" onPress={handleResetPress}>
       <Button.Label>{t("settings.resetSection")}</Button.Label>
     </Button>
   ) : null;

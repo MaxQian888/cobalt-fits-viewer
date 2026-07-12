@@ -13,6 +13,7 @@ module.exports = {
   testPathIgnorePatterns: [
     "\\\\node_modules\\\\",
     "src/app/__tests__/testUtils",
+    "src/app/settings/__tests__/testUtils.tsx",
     "src/hooks/__tests__/helpers",
     "src/components/astrometry/__tests__/helpers",
   ],

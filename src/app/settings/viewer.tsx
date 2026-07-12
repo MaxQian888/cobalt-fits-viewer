@@ -11,10 +11,41 @@ import { SettingsRow } from "../../components/common/SettingsRow";
 import { SimpleSlider } from "../../components/common/SimpleSlider";
 import { OptionPickerModal } from "../../components/common/OptionPickerModal";
 import { useSettingsPicker } from "../../hooks/common/useSettingsPicker";
+import { useHapticFeedback } from "../../hooks/common/useHapticFeedback";
 import type { StretchType, ColormapType } from "../../lib/fits/types";
+import { DEFAULT_STRETCH_PARAMS } from "../../lib/fits/types";
 
-const STRETCHES: StretchType[] = ["linear", "log", "sqrt", "asinh", "zscale"];
-const COLORMAPS: ColormapType[] = ["grayscale", "heat", "cool", "viridis", "plasma", "inferno"];
+const STRETCH_LABEL_KEYS = {
+  linear: "viewer.stretchLinear",
+  sqrt: "viewer.stretchSqrt",
+  log: "viewer.stretchLog",
+  asinh: "viewer.stretchAsinh",
+  power: "viewer.stretchPower",
+  zscale: "viewer.stretchZscale",
+  minmax: "viewer.stretchMinmax",
+  percentile: "viewer.stretchPercentile",
+} as const satisfies Record<StretchType, string>;
+const STRETCHES = Object.keys(STRETCH_LABEL_KEYS) as StretchType[];
+
+const COLORMAP_LABEL_KEYS = {
+  grayscale: "viewer.colormapGrayscale",
+  inverted: "viewer.colormapInverted",
+  heat: "viewer.colormapHeat",
+  cool: "viewer.colormapCool",
+  thermal: "viewer.colormapThermal",
+  rainbow: "viewer.colormapRainbow",
+  jet: "viewer.colormapJet",
+  viridis: "viewer.colormapViridis",
+  plasma: "viewer.colormapPlasma",
+  magma: "viewer.colormapMagma",
+  inferno: "viewer.colormapInferno",
+  cividis: "viewer.colormapCividis",
+  cubehelix: "viewer.colormapCubehelix",
+  red: "viewer.colormapRed",
+  green: "viewer.colormapGreen",
+  blue: "viewer.colormapBlue",
+} as const satisfies Record<ColormapType, string>;
+const COLORMAPS = Object.keys(COLORMAP_LABEL_KEYS) as ColormapType[];
 const HISTOGRAM_MODE_VALUES = ["linear", "log", "cdf"] as const;
 const HISTOGRAM_HEIGHT_OPTIONS = [
   { label: "80px", value: 80 },
@@ -33,6 +64,7 @@ const PIXEL_DECIMAL_OPTIONS = [
 ];
 const COLOR_OPTIONS = [
   { label: "#64c8ff", value: "#64c8ff" },
+  { label: "#ff5050", value: "#ff5050" },
   { label: "#4ade80", value: "#4ade80" },
   { label: "#f59e0b", value: "#f59e0b" },
   { label: "#f97316", value: "#f97316" },
@@ -45,12 +77,18 @@ export default function ViewerSettingsScreen() {
   const { contentPaddingTop, horizontalPadding } = useResponsiveLayout();
   const insets = useSafeAreaInsets();
   const { activePicker, openPicker, closePicker } = useSettingsPicker();
+  const haptics = useHapticFeedback();
+  const resetSection = useSettingsStore((s) => s.resetSection);
 
   // Viewer defaults
   const defaultStretch = useSettingsStore((s) => s.defaultStretch);
   const defaultColormap = useSettingsStore((s) => s.defaultColormap);
+  const defaultStretchParams = useSettingsStore((s) => s.defaultStretchParams);
+  const autoStretchOnOpen = useSettingsStore((s) => s.autoStretchOnOpen);
   const setDefaultStretch = useSettingsStore((s) => s.setDefaultStretch);
   const setDefaultColormap = useSettingsStore((s) => s.setDefaultColormap);
+  const setDefaultStretchParams = useSettingsStore((s) => s.setDefaultStretchParams);
+  const setAutoStretchOnOpen = useSettingsStore((s) => s.setAutoStretchOnOpen);
 
   // Overlay defaults
   const defaultShowGrid = useSettingsStore((s) => s.defaultShowGrid);
@@ -104,33 +142,11 @@ export default function ViewerSettingsScreen() {
   const setHistogramHeight = useSettingsStore((s) => s.setHistogramHeight);
   const setPixelInfoDecimalPlaces = useSettingsStore((s) => s.setPixelInfoDecimalPlaces);
 
-  const getStretchLabel = (value: StretchType) =>
-    t(
-      value === "linear"
-        ? "viewer.stretchLinear"
-        : value === "log"
-          ? "viewer.stretchLog"
-          : value === "sqrt"
-            ? "viewer.stretchSqrt"
-            : value === "asinh"
-              ? "viewer.stretchAsinh"
-              : "viewer.stretchZscale",
-    );
+  const stretchParams = { ...DEFAULT_STRETCH_PARAMS, ...defaultStretchParams };
 
-  const getColormapLabel = (value: ColormapType) =>
-    t(
-      value === "grayscale"
-        ? "viewer.colormapGrayscale"
-        : value === "heat"
-          ? "viewer.colormapHeat"
-          : value === "cool"
-            ? "viewer.colormapCool"
-            : value === "viridis"
-              ? "viewer.colormapViridis"
-              : value === "plasma"
-                ? "viewer.colormapPlasma"
-                : "viewer.colormapInferno",
-    );
+  const getStretchLabel = (value: StretchType) => t(STRETCH_LABEL_KEYS[value]);
+
+  const getColormapLabel = (value: ColormapType) => t(COLORMAP_LABEL_KEYS[value]);
 
   const getHistogramModeLabel = (value: (typeof HISTOGRAM_MODE_VALUES)[number]) =>
     t(
@@ -162,7 +178,13 @@ export default function ViewerSettingsScreen() {
         <SettingsHeader title={t("settings.categories.viewer")} />
 
         {/* Basic Defaults */}
-        <SettingsSection title={t("settings.viewer")}>
+        <SettingsSection
+          title={t("settings.viewer")}
+          onReset={() => {
+            haptics.selection();
+            resetSection("viewer");
+          }}
+        >
           <SettingsRow
             testID="e2e-action-settings__viewer-open-stretch"
             icon="resize-outline"
@@ -170,6 +192,62 @@ export default function ViewerSettingsScreen() {
             value={getStretchLabel(defaultStretch)}
             onPress={() => openPicker("stretch")}
           />
+          {defaultStretch === "asinh" && (
+            <View className="px-2 pb-2">
+              <SimpleSlider
+                label={t("viewer.asinhSoftening")}
+                value={stretchParams.asinhSoftening}
+                min={1}
+                max={100}
+                step={1}
+                onValueChange={(value) => setDefaultStretchParams({ asinhSoftening: value })}
+              />
+            </View>
+          )}
+          {defaultStretch === "power" && (
+            <View className="px-2 pb-2">
+              <SimpleSlider
+                label={t("viewer.powerExponent")}
+                value={stretchParams.powerExponent}
+                min={0.1}
+                max={3}
+                step={0.05}
+                onValueChange={(value) => setDefaultStretchParams({ powerExponent: value })}
+              />
+            </View>
+          )}
+          {defaultStretch === "zscale" && (
+            <View className="px-2 pb-2">
+              <SimpleSlider
+                label={t("viewer.zscaleContrast")}
+                value={stretchParams.zscaleContrast}
+                min={0.05}
+                max={1}
+                step={0.01}
+                onValueChange={(value) => setDefaultStretchParams({ zscaleContrast: value })}
+              />
+            </View>
+          )}
+          {defaultStretch === "percentile" && (
+            <View className="px-2 pb-2">
+              <SimpleSlider
+                label={t("viewer.percentileLow")}
+                value={stretchParams.percentileLow}
+                min={0}
+                max={99}
+                step={0.5}
+                onValueChange={(value) => setDefaultStretchParams({ percentileLow: value })}
+              />
+              <SimpleSlider
+                label={t("viewer.percentileHigh")}
+                value={stretchParams.percentileHigh}
+                min={1}
+                max={100}
+                step={0.5}
+                onValueChange={(value) => setDefaultStretchParams({ percentileHigh: value })}
+              />
+            </View>
+          )}
           <Separator />
           <SettingsRow
             testID="e2e-action-settings__viewer-open-colormap"
@@ -177,6 +255,14 @@ export default function ViewerSettingsScreen() {
             label={t("viewer.colormap")}
             value={getColormapLabel(defaultColormap)}
             onPress={() => openPicker("colormap")}
+          />
+          <Separator />
+          <SettingsToggleRow
+            icon="flash-outline"
+            label={t("settings.autoStretchOnOpen")}
+            description={t("settings.autoStretchOnOpenDesc")}
+            isSelected={autoStretchOnOpen}
+            onSelectedChange={setAutoStretchOnOpen}
           />
         </SettingsSection>
 

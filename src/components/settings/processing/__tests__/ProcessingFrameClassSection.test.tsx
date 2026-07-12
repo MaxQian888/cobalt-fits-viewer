@@ -55,15 +55,26 @@ const mockFrameClassification = {
 };
 
 jest.mock("../../../../i18n/useI18n", () => ({
-  useI18n: () => require("../../../../app/settings/testUtils").mockUseI18n(),
+  useI18n: () => require("../../../../app/settings/__tests__/testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../../hooks/gallery/useFrameClassification", () => ({
   useFrameClassification: () => mockFrameClassification,
 }));
 
+const mockSettingsState = { confirmDestructiveActions: false };
+
+jest.mock("../../../../stores/app/useSettingsStore", () => ({
+  useSettingsStore: (selector: (state: typeof mockSettingsState) => unknown) =>
+    selector(mockSettingsState),
+}));
+
+jest.mock("../../../../hooks/common/useHapticFeedback", () => ({
+  useHapticFeedback: () => require("../../../../app/settings/__tests__/testUtils").mockHaptics(),
+}));
+
 jest.mock("../../SettingsSection", () => ({
-  SettingsSection: require("../../../../app/settings/testUtils").mockSettingsSection,
+  SettingsSection: require("../../../../app/settings/__tests__/testUtils").mockSettingsSection,
 }));
 
 jest.mock("../ClassificationRuleCard", () => ({
@@ -88,7 +99,7 @@ jest.mock("heroui-native", () => {
     mockInput: input,
     mockSeparator: separator,
     mockTextField: textField,
-  } = require("../../../../app/settings/testUtils");
+  } = require("../../../../app/settings/__tests__/testUtils");
   return {
     Button: button,
     Chip: chip,

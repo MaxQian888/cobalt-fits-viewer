@@ -6,6 +6,7 @@ import { useSettingsStore } from "../../../stores/app/useSettingsStore";
 import { SettingsSection } from "../SettingsSection";
 import { SettingsRow } from "../../common/SettingsRow";
 import { SettingsSliderRow } from "../../common/SettingsSliderRow";
+import { SettingsToggleRow } from "../../common/SettingsToggleRow";
 import { OptionPickerModal } from "../../common/OptionPickerModal";
 import { useSettingsPicker } from "../../../hooks/common/useSettingsPicker";
 import type { ExportFormat } from "../../../lib/fits/types";
@@ -17,6 +18,11 @@ const EXPORT_FORMAT_OPTIONS: Array<{ label: string; value: ExportFormat }> = [
   { label: "TIFF", value: "tiff" },
   { label: "BMP", value: "bmp" },
   { label: "FITS", value: "fits" },
+];
+const CONVERTER_FORMAT_OPTIONS: Array<{ label: string; value: ExportFormat }> = [
+  ...EXPORT_FORMAT_OPTIONS,
+  { label: "XISF", value: "xisf" },
+  { label: "SER", value: "ser" },
 ];
 const BATCH_NAMING_VALUES = ["original", "prefix", "suffix", "sequence"] as const;
 const BATCH_NAMING_I18N: Record<string, string> = {
@@ -33,7 +39,11 @@ export function ProcessingExportSection() {
 
   const {
     defaultExportFormat,
+    defaultExportQuality,
+    includeAnnotationsByDefault,
     setDefaultExportFormat,
+    setDefaultExportQuality,
+    setIncludeAnnotationsByDefault,
     defaultConverterFormat,
     defaultConverterQuality,
     batchNamingRule,
@@ -44,7 +54,11 @@ export function ProcessingExportSection() {
   } = useSettingsStore(
     useShallow((s) => ({
       defaultExportFormat: s.defaultExportFormat,
+      defaultExportQuality: s.defaultExportQuality,
+      includeAnnotationsByDefault: s.includeAnnotationsByDefault,
       setDefaultExportFormat: s.setDefaultExportFormat,
+      setDefaultExportQuality: s.setDefaultExportQuality,
+      setIncludeAnnotationsByDefault: s.setIncludeAnnotationsByDefault,
       defaultConverterFormat: s.defaultConverterFormat,
       defaultConverterQuality: s.defaultConverterQuality,
       batchNamingRule: s.batchNamingRule,
@@ -80,10 +94,34 @@ export function ProcessingExportSection() {
           value={defaultExportFormat.toUpperCase()}
           onPress={() => openPicker("exportFormat")}
         />
+        <Separator />
+        <SettingsSliderRow
+          icon="options-outline"
+          label={t("settings.defaultExportQuality")}
+          value={defaultExportQuality}
+          format={(v) => `${v}%`}
+          min={10}
+          max={100}
+          step={5}
+          onValueChange={setDefaultExportQuality}
+        />
+        <Separator />
+        <SettingsToggleRow
+          icon="pricetag-outline"
+          label={t("settings.includeAnnotationsByDefault")}
+          isSelected={includeAnnotationsByDefault}
+          onSelectedChange={setIncludeAnnotationsByDefault}
+        />
       </SettingsSection>
 
       {/* Converter Defaults */}
-      <SettingsSection title={t("settings.converterDefaults")}>
+      <SettingsSection
+        title={t("settings.converterDefaults")}
+        onReset={() => {
+          haptics.selection();
+          resetSection("converter");
+        }}
+      >
         <SettingsRow
           testID="e2e-action-settings__processing-open-converter-format"
           icon="image-outline"
@@ -123,7 +161,7 @@ export function ProcessingExportSection() {
       <OptionPickerModal
         visible={activePicker === "converterFormat"}
         title={t("settings.defaultConverterFormat")}
-        options={EXPORT_FORMAT_OPTIONS}
+        options={CONVERTER_FORMAT_OPTIONS}
         selectedValue={defaultConverterFormat}
         onSelect={setDefaultConverterFormat}
         onClose={closePicker}

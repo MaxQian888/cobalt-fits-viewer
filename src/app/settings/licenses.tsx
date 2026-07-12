@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { View, Text, ScrollView, Alert } from "react-native";
 import * as Linking from "expo-linking";
-import { useRouter } from "expo-router";
-import { Button, Card, Separator } from "heroui-native";
+import { Button, Card, Separator, useThemeColor } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "../../i18n/useI18n";
 import { useResponsiveLayout } from "../../hooks/common/useResponsiveLayout";
+import { SettingsHeader } from "../../components/settings";
 
 const packageJson = require("../../../package.json") as {
   dependencies?: Record<string, string>;
@@ -16,9 +16,9 @@ const APP_LICENSE_URL = "https://github.com/ElementAstro/cobalt-fits-viewer/blob
 
 export default function LicensesScreen() {
   const { t } = useI18n();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { contentPaddingTop, horizontalPadding } = useResponsiveLayout();
+  const mutedColor = useThemeColor("muted");
 
   const dependencies = useMemo(
     () => Object.keys(packageJson.dependencies ?? {}).sort((a, b) => a.localeCompare(b)),
@@ -43,17 +43,10 @@ export default function LicensesScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View className="mb-4 flex-row items-center gap-3">
-          <Button
-            testID="e2e-action-settings__licenses-back"
-            size="sm"
-            variant="outline"
-            onPress={() => router.back()}
-          >
-            <Ionicons name="arrow-back" size={16} color="#888" />
-          </Button>
-          <Text className="text-xl font-bold text-foreground">{t("settings.licenses")}</Text>
-        </View>
+        <SettingsHeader
+          title={t("settings.licenses")}
+          testID="e2e-action-settings__licenses-back"
+        />
 
         <Card variant="secondary">
           <Card.Body className="gap-3 p-4">
@@ -68,7 +61,7 @@ export default function LicensesScreen() {
               variant="outline"
               onPress={() => openUrl(APP_LICENSE_URL)}
             >
-              <Ionicons name="document-text-outline" size={14} color="#888" />
+              <Ionicons name="document-text-outline" size={14} color={mutedColor} />
               <Button.Label>{t("settings.openLicense")}</Button.Label>
             </Button>
           </Card.Body>
@@ -95,10 +88,10 @@ export default function LicensesScreen() {
               onPress={() => openUrl(`https://www.npmjs.com/package/${pkg}`)}
             >
               <View className="flex-row items-center gap-2">
-                <Ionicons name="cube-outline" size={14} color="#888" />
+                <Ionicons name="cube-outline" size={14} color={mutedColor} />
                 <Button.Label className="text-xs text-foreground">{pkg}</Button.Label>
               </View>
-              <Ionicons name="open-outline" size={14} color="#888" />
+              <Ionicons name="open-outline" size={14} color={mutedColor} />
             </Button>
           ))}
         </View>
