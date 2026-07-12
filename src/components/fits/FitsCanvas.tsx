@@ -610,12 +610,21 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
       panStartTranslateX.value = translateX.value;
       panStartTranslateY.value = translateY.value;
     })
-    .onUpdate((e) => {
+    .onChange((e) => {
       if (isPinching.value) {
+        // Keep the virtual position in sync so pan resumes seamlessly
+        // when the pinch releases one finger.
+        panStartTranslateX.value = translateX.value;
+        panStartTranslateY.value = translateY.value;
         return;
       }
-      const rawX = panStartTranslateX.value + e.translationX;
-      const rawY = panStartTranslateY.value + e.translationY;
+      // Incremental deltas accumulated into a virtual (unclamped) position:
+      // immune to pointer-count changes (2 fingers -> 1) that shift the
+      // averaged touch position, unlike start-position + total-translation.
+      panStartTranslateX.value += e.changeX;
+      panStartTranslateY.value += e.changeY;
+      const rawX = panStartTranslateX.value;
+      const rawY = panStartTranslateY.value;
       const cw = canvasWidth.value;
       const ch = canvasHeight.value;
       // Apply rubber band effect at boundaries
@@ -659,46 +668,37 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
 
       const cw = canvasWidth.value;
       const ch = canvasHeight.value;
+      // Scale may still be spring-settling after an over-zoomed pinch;
+      // clamp so the bounds match where it will land.
+      const settledScale = clampScale(scale.value, propMinScale, propMaxScale);
       const { minX, maxX, minY, maxY } = computeTranslationRange(
-        scale.value,
+        settledScale,
         imgWidth,
         imgHeight,
         cw,
         ch,
       );
 
-      // Apply momentum with decay, clamped to bounds
-      translateX.value = withDecay({ velocity: e.velocityX, clamp: [minX, maxX] }, () => {
-        // Spring snap-back if beyond bounds after decay
-        const clamped = clampTranslation(
-          translateX.value,
-          translateY.value,
-          scale.value,
-          imgWidth,
-          imgHeight,
-          cw,
-          ch,
-        );
-        if (Math.abs(translateX.value - clamped.x) > 0.5) {
-          translateX.value = withSpring(clamped.x, SPRING_CONFIG);
-        }
-        isPanning.value = false;
-      });
-      translateY.value = withDecay({ velocity: e.velocityY, clamp: [minY, maxY] }, () => {
-        const clamped = clampTranslation(
-          translateX.value,
-          translateY.value,
-          scale.value,
-          imgWidth,
-          imgHeight,
-          cw,
-          ch,
-        );
-        if (Math.abs(translateY.value - clamped.y) > 0.5) {
-          translateY.value = withSpring(clamped.y, SPRING_CONFIG);
-        }
-        isPanning.value = false;
-      });
+      // Out of bounds (rubber banded): spring straight back — starting a
+      // decay from outside its clamp range misbehaves. Inside bounds:
+      // momentum decay clamped to the pannable range.
+      if (translateX.value < minX || translateX.value > maxX) {
+        translateX.value = withSpring(Math.max(minX, Math.min(maxX, translateX.value)), {
+          ...SPRING_CONFIG,
+          velocity: e.velocityX,
+        });
+      } else {
+        translateX.value = withDecay({ velocity: e.velocityX, clamp: [minX, maxX] });
+      }
+      if (translateY.value < minY || translateY.value > maxY) {
+        translateY.value = withSpring(Math.max(minY, Math.min(maxY, translateY.value)), {
+          ...SPRING_CONFIG,
+          velocity: e.velocityY,
+        });
+      } else {
+        translateY.value = withDecay({ velocity: e.velocityY, clamp: [minY, maxY] });
+      }
+      isPanning.value = false;
     })
     .onFinalize(() => {
       isPanning.value = false;
@@ -772,10 +772,17 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
         cw,
         ch,
       );
-      translateX.value = withSpring(clamped.x, SPRING_CONFIG);
-      translateY.value = withSpring(clamped.y, SPRING_CONFIG);
-      panStartTranslateX.value = clamped.x;
-      panStartTranslateY.value = clamped.y;
+      if (isPanning.value) {
+        // Fingers still down: let the pan gesture keep control of
+        // translation; it snaps back on its own release.
+        panStartTranslateX.value = translateX.value;
+        panStartTranslateY.value = translateY.value;
+      } else {
+        translateX.value = withSpring(clamped.x, SPRING_CONFIG);
+        translateY.value = withSpring(clamped.y, SPRING_CONFIG);
+        panStartTranslateX.value = clamped.x;
+        panStartTranslateY.value = clamped.y;
+      }
       pinchStartScale.value = clampedScale;
       pinchStartTranslateX.value = clamped.x;
       pinchStartTranslateY.value = clamped.y;

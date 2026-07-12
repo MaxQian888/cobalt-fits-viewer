@@ -412,9 +412,16 @@ export function calculateChannelHistograms(
  * ZScale 算法 (IRAF/DS9)
  * 通过线性回归采样像素来确定最佳显示范围
  */
-function collectFinitePixels(pixels: Float32Array): number[] {
+/**
+ * 有界步进采样有限像素值。
+ * 直接在 Float32Array 上按 stride 采样，避免为超大图像（数千万像素）
+ * 生成整份 JS 数组拷贝（数百 MB 分配 + 主线程长任务）。
+ * 当像素数 ≤ maxSamples 时 stride=1，行为与全量收集一致。
+ */
+function sampleFinitePixels(pixels: Float32Array, maxSamples: number): number[] {
+  const stride = Math.max(1, Math.floor(pixels.length / Math.max(1, maxSamples)));
   const values: number[] = [];
-  for (let i = 0; i < pixels.length; i++) {
+  for (let i = 0; i < pixels.length; i += stride) {
     const v = pixels[i];
     if (Number.isFinite(v)) values.push(v);
   }
@@ -461,12 +468,8 @@ export function computeZScale(
   const cachedMap = zscaleCache.get(pixels);
   if (cachedMap?.has(cacheKey)) return cachedMap.get(cacheKey)!;
 
-  const finite = collectFinitePixels(pixels);
-  if (finite.length === 0) return { z1: 0, z2: 1 };
-
   const safeSamples = Math.max(1, Math.floor(nSamples));
-  const stride = Math.max(1, Math.floor(finite.length / safeSamples));
-  const samples = finite.filter((_, idx) => idx % stride === 0).slice(0, safeSamples);
+  const samples = sampleFinitePixels(pixels, safeSamples).slice(0, safeSamples);
   if (samples.length === 0) return { z1: 0, z2: 1 };
 
   samples.sort((a, b) => a - b);
@@ -583,20 +586,14 @@ export function computePercentile(
   const cachedMap = percentileCache.get(pixels);
   if (cachedMap?.has(cacheKey)) return cachedMap.get(cacheKey)!;
 
-  const finite = collectFinitePixels(pixels);
-  if (finite.length === 0) return { z1: 0, z2: 1 };
-
   const lo = Math.max(0, Math.min(100, lowPercentile));
   const hi = Math.max(0, Math.min(100, highPercentile));
   const p1 = Math.min(lo, hi);
   const p2 = Math.max(lo, hi);
 
   const maxSamples = 50_000;
-  let values = finite;
-  if (values.length > maxSamples) {
-    const stride = Math.max(1, Math.floor(values.length / maxSamples));
-    values = values.filter((_, idx) => idx % stride === 0).slice(0, maxSamples);
-  }
+  const values = sampleFinitePixels(pixels, maxSamples).slice(0, maxSamples);
+  if (values.length === 0) return { z1: 0, z2: 1 };
 
   values.sort((a, b) => a - b);
   const result = {

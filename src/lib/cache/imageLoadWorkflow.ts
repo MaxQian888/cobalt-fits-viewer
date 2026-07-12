@@ -97,8 +97,14 @@ export interface WarmImageCachesTargetFile {
   fileSize: number;
 }
 
+/** 加载阶段回调：reading=磁盘读取，parsing=解码/像素提取。 */
+export type ImageLoadPhase = "reading" | "parsing";
+
 export interface WarmImageCachesFromFileOptions {
   isCancelled?: () => boolean;
+  onPhase?: (phase: ImageLoadPhase) => void;
+  /** 栅格图显示用途的最长边上限（仅 viewer 场景传入，见 ParseImageBufferOptions）。 */
+  displayMaxDim?: number;
 }
 
 export async function hydrateImageLoadCacheFromDisk(
@@ -110,15 +116,18 @@ export async function hydrateImageLoadCacheFromDisk(
   const isCancelled = getCancelledFn(options.isCancelled);
   if (isCancelled()) return null;
 
+  options.onPhase?.("reading");
   const buffer = await getRuntimeDiskCacheBuffer(cacheKey);
   if (!buffer || isCancelled()) return null;
 
+  options.onPhase?.("parsing");
   const parsed = await parseImageBuffer({
     buffer,
     filename: targetFile.filename,
     filepath: targetFile.filepath,
     fileSize: targetFile.fileSize,
     frameClassificationConfig,
+    displayMaxDim: options.displayMaxDim,
   });
   if (isCancelled()) return null;
   if (!isCacheableSourceType(parsed.sourceType)) return null;
@@ -155,22 +164,25 @@ export async function warmImageCachesFromFile(
       cacheKey,
       targetFile,
       frameClassificationConfig,
-      { isCancelled },
+      { isCancelled, onPhase: options.onPhase },
     );
     if (diskSnapshot) {
       await hydratePixelCacheFromImageSnapshot(cacheKey, diskSnapshot, { isCancelled });
       return cacheKey;
     }
 
+    options.onPhase?.("reading");
     const buffer = await readFileAsArrayBuffer(targetFile.filepath);
     if (isCancelled()) return null;
 
+    options.onPhase?.("parsing");
     const parsed = await parseImageBuffer({
       buffer,
       filename: targetFile.filename,
       filepath: targetFile.filepath,
       fileSize: fingerprint.fileSize || targetFile.fileSize,
       frameClassificationConfig,
+      displayMaxDim: options.displayMaxDim,
     });
     if (isCancelled()) return null;
     if (!isCacheableSourceType(parsed.sourceType)) return null;

@@ -190,6 +190,28 @@ describe("streamingDownsampleFits", () => {
     expect(result.pixels[2]).toBeCloseTo(100, 5);
   });
 
+  it("reports monotonically increasing progress ending at 1", async () => {
+    const H = 10;
+    const buf = buildFits({
+      bitpix: 16,
+      naxis1: 4,
+      naxis2: H,
+      values: new Array(4 * H).fill(7),
+    });
+    const fractions: number[] = [];
+    await streamingDownsampleFits(makeReader(buf), {
+      targetMaxDim: 2,
+      rowsPerChunk: 3,
+      onProgress: (fraction) => fractions.push(fraction),
+    });
+
+    expect(fractions.length).toBe(Math.ceil(H / 3));
+    for (let i = 1; i < fractions.length; i++) {
+      expect(fractions[i]).toBeGreaterThan(fractions[i - 1]);
+    }
+    expect(fractions.at(-1)).toBe(1);
+  });
+
   it("honors cancellation", async () => {
     const buf = buildFits({ bitpix: 16, naxis1: 4, naxis2: 100, values: new Array(400).fill(1) });
     await expect(

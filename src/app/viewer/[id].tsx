@@ -1,6 +1,6 @@
 import { View, Text, ScrollView, StatusBar } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useKeepAwake } from "expo-keep-awake";
+import { useSafeKeepAwake } from "../../hooks/common/useSafeKeepAwake";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Alert as HAlert, Button, Skeleton, Spinner, Surface, useToast } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -33,6 +33,7 @@ import {
 } from "../../components/fits/FitsCanvas";
 import { Minimap } from "../../components/fits/Minimap";
 import { LoadingOverlay } from "../../components/common/LoadingOverlay";
+import { AnimatedProgressBar } from "../../components/common/AnimatedProgressBar";
 import { ViewerErrorBoundary } from "../../components/common/ViewerErrorBoundary";
 import { ExportDialog } from "../../components/common/ExportDialog";
 import {
@@ -93,8 +94,11 @@ import { isVideoFile } from "../../lib/media/routing";
 import { resolveComparePair } from "../../lib/viewer/compareRouting";
 import { shouldUseLandscapeSplitPane } from "../../lib/layout/landscapeRules";
 
+// 8-bit 栅格图归一化后的固定值域（模块级常量，保证引用稳定不触发重建）。
+const RASTER_UNIT_EXTENT: readonly [number, number] = [0, 1];
+
 export default function ViewerDetailScreen() {
-  useKeepAwake();
+  useSafeKeepAwake();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { t } = useI18n();
@@ -253,6 +257,7 @@ export default function ViewerDetailScreen() {
     hduList,
     isDownsampledStream,
     isLoading: isFitsLoading,
+    progress: fitsLoadProgress,
     error: fitsError,
     loadFromPath,
     loadFrame,
@@ -274,7 +279,6 @@ export default function ViewerDetailScreen() {
     clearRegionHistogram,
     stats,
     regionStats,
-    isProcessing,
     processingError,
     reset: resetImageProcessing,
   } = useImageProcessing();
@@ -348,10 +352,11 @@ export default function ViewerDetailScreen() {
     (activeViewerRecipe.scientificNodes.length > 0 || activeViewerRecipe.colorNodes.length > 0);
   const gpuRenderMode: "luminance" | "true-color" =
     renderMode === "true-color" ? "true-color" : "luminance";
+  const isRasterSource = metadata?.sourceType === "raster";
   const gpuEligible =
     gpuCapable &&
     !!dimensions &&
-    metadata?.sourceType === "fits" &&
+    (metadata?.sourceType === "fits" || isRasterSource) &&
     (gpuRenderMode === "true-color" ? !!rgbChannels : !viewerRecipeEnabled && !!analysisPixels);
   const gpuSource = useFitsGpuSource({
     enabled: gpuEligible,
@@ -360,6 +365,8 @@ export default function ViewerDetailScreen() {
     rgbChannels: gpuRenderMode === "true-color" ? (rgbChannels ?? null) : null,
     width: dimensions?.width ?? 0,
     height: dimensions?.height ?? 0,
+    // 8-bit 栅格图值域恒为 [0,1]，跳过全图 min/max 扫描。
+    knownExtent: isRasterSource ? RASTER_UNIT_EXTENT : null,
   });
   const gpuLutImage = useToneLutImage({
     enabled: gpuEligible,
@@ -369,7 +376,8 @@ export default function ViewerDetailScreen() {
     rgbChannels: gpuRenderMode === "true-color" ? (rgbChannels ?? null) : null,
     width: dimensions?.width ?? 0,
     height: dimensions?.height ?? 0,
-    stretch,
+    // 与 CPU 路径一致：栅格图 true-color 渲染固定 linear（见 renderTrueColorFromRgbChannels）。
+    stretch: isRasterSource && gpuRenderMode === "true-color" ? "linear" : stretch,
     stretchParams,
     blackPoint,
     whitePoint,
@@ -399,11 +407,11 @@ export default function ViewerDetailScreen() {
 
   // Progressive loading phase: 0=reading, 1=parsing, 2=rendering
   const loadingPhase = useMemo(() => {
-    if (isFitsLoading && !metadata) return 0;
-    if (isFitsLoading && !pixels) return 1;
-    if (!rgbaData || isProcessing) return 2;
+    if (isFitsLoading) return fitsLoadProgress.phase === "reading" ? 0 : 1;
     return 2;
-  }, [isFitsLoading, metadata, pixels, rgbaData, isProcessing]);
+  }, [isFitsLoading, fitsLoadProgress.phase]);
+  // Measurable percent (streaming loads of very large files); null otherwise.
+  const loadingPercent = isFitsLoading ? fitsLoadProgress.percent : null;
 
   const histogramInputRange = useMemo(() => {
     if (!analysisPixels) return null;
@@ -1179,12 +1187,17 @@ export default function ViewerDetailScreen() {
   // looks good without a manual "Auto" tap (PixInsight-style). Skipped for files
   // with a saved viewer preset, and applied at most once per file open.
   const autoStretchedFileIdRef = useRef<string | null>(null);
+  // Set while auto-STF has just updated the tone params in this commit; the
+  // image-processing effect (declared below, runs later in the same commit)
+  // consumes it to skip one render with the stale pre-stretch parameters.
+  const autoStretchPendingRef = useRef(false);
   useEffect(() => {
     if (!autoStretchOnOpen) return;
     if (!file?.id || file.viewerPreset) return;
     if (!analysisPixels) return;
     if (autoStretchedFileIdRef.current === file.id) return;
     autoStretchedFileIdRef.current = file.id;
+    autoStretchPendingRef.current = true;
     handleAutoStretch();
   }, [autoStretchOnOpen, file?.id, file?.viewerPreset, analysisPixels, handleAutoStretch]);
 
@@ -1265,6 +1278,15 @@ export default function ViewerDetailScreen() {
   useEffect(() => {
     if (!dimensions) return;
     if (!pixels && !rgbChannels) return;
+
+    // Auto-STF just changed the tone params in this commit: rendering now
+    // would use the stale pre-stretch values and be immediately redone. Skip
+    // this pass (without recording the pixels) so the next commit renders
+    // once with the fresh parameters.
+    if (autoStretchPendingRef.current) {
+      autoStretchPendingRef.current = false;
+      return;
+    }
 
     const sourceType = (metadata?.sourceType ?? file?.sourceType) as "fits" | "raster" | undefined;
 
@@ -2013,6 +2035,17 @@ export default function ViewerDetailScreen() {
                       ? t("viewer.loadingPhaseParse")
                       : t("viewer.loadingPhaseRender")}
                 </Animated.Text>
+                {loadingPercent != null && (
+                  <View className="mt-3 w-40">
+                    <AnimatedProgressBar
+                      progress={loadingPercent}
+                      className="h-1.5 w-full overflow-hidden rounded-full bg-muted/20"
+                    />
+                    <Text className="mt-1 text-center text-[10px] text-muted">
+                      {loadingPercent}%
+                    </Text>
+                  </View>
+                )}
               </Surface>
             </Animated.View>
 
