@@ -6,11 +6,12 @@
  * with a dimmed overlay and arrow pointing to the element.
  *
  * When the guide is inactive or this step is not active, renders children only
- * with zero overhead.
+ * with zero overhead. The target name is registered with the guide provider on
+ * mount so unmounted targets can be skipped.
  */
 
-import { type ReactNode } from "react";
-import { View, Text } from "react-native";
+import { useEffect, type ReactNode } from "react";
+import { View, Text, useWindowDimensions } from "react-native";
 import { Button, Popover, useThemeColor } from "heroui-native";
 import { useI18n } from "../../i18n/useI18n";
 import { useGuideStep } from "../../hooks/common/useTooltipGuide";
@@ -25,15 +26,28 @@ interface GuideTargetProps {
 
 export function GuideTarget({ name, page, order, children, placement }: GuideTargetProps) {
   const { t } = useI18n();
-  const { isActive, stepConfig, currentStep, totalSteps, isLastStep, next, skip, skipAll } =
-    useGuideStep(page, order);
+  const {
+    isActive,
+    stepConfig,
+    currentStep,
+    totalSteps,
+    isLastStep,
+    registerTarget,
+    next,
+    skip,
+    skipAll,
+  } = useGuideStep(page, order);
   const [accentColor] = useThemeColor(["success"]);
+  const { width: windowWidth } = useWindowDimensions();
+
+  useEffect(() => registerTarget(name), [registerTarget, name]);
 
   if (!isActive || !stepConfig || stepConfig.targetName !== name) {
     return <>{children}</>;
   }
 
   const resolvedPlacement = placement ?? stepConfig.placement;
+  const contentWidth = Math.min(windowWidth - 32, 320);
 
   return (
     <Popover isOpen onOpenChange={() => {}}>
@@ -54,17 +68,17 @@ export function GuideTarget({ name, page, order, children, placement }: GuideTar
         <Popover.Content
           presentation="popover"
           placement={resolvedPlacement}
-          width={280}
+          width={contentWidth}
           className="rounded-xl border border-border px-4 py-3"
         >
           <Popover.Arrow />
           <Popover.Title>{t(stepConfig.titleKey)}</Popover.Title>
           <Popover.Description>{t(stepConfig.descKey)}</Popover.Description>
-          <View className="mt-3 flex-row items-center justify-between">
+          <View className="mt-3 flex-row flex-wrap items-center justify-between gap-2">
             <Text className="text-xs text-muted">
               {currentStep + 1} / {totalSteps}
             </Text>
-            <View className="flex-row gap-2">
+            <View className="flex-shrink flex-row flex-wrap items-center justify-end gap-1">
               <Button variant="ghost" size="sm" onPress={skip}>
                 <Button.Label className="text-muted">
                   {t("onboarding.tooltip.skipPage")}

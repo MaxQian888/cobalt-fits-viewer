@@ -31,13 +31,18 @@ function resetOnboardingState() {
 }
 
 function TestHarness() {
-  const { isActive, skip } = useGuideStep("files", 0);
+  const { isActive, skip, next, registerTarget } = useGuideStep("files", 0);
+
+  React.useEffect(() => registerTarget("files-import"), [registerTarget]);
 
   return (
     <>
       <Text testID="active">{isActive ? "active" : "inactive"}</Text>
       <TouchableOpacity onPress={skip}>
         <Text>skip</Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={next}>
+        <Text>next</Text>
       </TouchableOpacity>
     </>
   );
@@ -80,6 +85,32 @@ describe("TooltipGuideProvider", () => {
       "files",
     ]);
     expect(useOnboardingStore.getState().hasCompletedTooltipGuide).toBe(true);
+  });
+
+  it("completes the page on next when remaining step targets are not mounted", () => {
+    // Only "files-import" is registered; "files-sort" is unmounted (empty file
+    // list), so next() from step 0 must finish the page instead of advancing
+    // to a step that can never render.
+    useOnboardingStore.setState({
+      hasCompletedOnboarding: true,
+      hasCompletedTooltipGuide: false,
+      completedGuidePages: [],
+      activeGuidePage: "files",
+      tooltipStep: 0,
+    });
+
+    render(
+      <TooltipGuideProvider>
+        <TestHarness />
+      </TooltipGuideProvider>,
+    );
+
+    expect(screen.getByTestId("active")).toHaveTextContent("active");
+
+    fireEvent.press(screen.getByText("next"));
+
+    expect(useOnboardingStore.getState().completedGuidePages).toEqual(["files"]);
+    expect(useOnboardingStore.getState().activeGuidePage).toBeNull();
   });
 
   it("does not activate the tooltip guide in E2E mode", () => {
