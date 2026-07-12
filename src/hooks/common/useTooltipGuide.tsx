@@ -3,6 +3,10 @@
  *
  * Provides a context-based API for managing the per-page bubble tooltip guide.
  * Uses heroui-native Popover for rendering; this module handles state + routing logic.
+ *
+ * GuideTarget components register their target names on mount. Steps whose
+ * target is not currently mounted (e.g. the sort bar when the file list is
+ * empty) are skipped automatically so the guide can never get stuck.
  */
 
 import {
@@ -11,13 +15,14 @@ import {
   useContext,
   useEffect,
   useRef,
+  useState,
   type PropsWithChildren,
 } from "react";
 import { usePathname } from "expo-router";
 import { useOnboardingStore } from "../../stores/app/useOnboardingStore";
 import { isE2EMode } from "../../e2e/env";
 import {
-  getPageStepCount,
+  getPageSteps,
   getStepConfig,
   GUIDE_PAGES,
   type GuideStepConfig,
@@ -27,7 +32,8 @@ interface TooltipGuideContextValue {
   isGuideActive: boolean;
   activePage: string | null;
   currentStep: number;
-  totalStepsForPage: number;
+  registeredTargets: ReadonlySet<string>;
+  registerTarget: (name: string) => () => void;
   next: () => void;
   skip: () => void;
   skipAll: () => void;
@@ -37,7 +43,8 @@ const DEFAULT_CONTEXT: TooltipGuideContextValue = {
   isGuideActive: false,
   activePage: null,
   currentStep: 0,
-  totalStepsForPage: 0,
+  registeredTargets: new Set(),
+  registerTarget: () => () => {},
   next: () => {},
   skip: () => {},
   skipAll: () => {},
@@ -63,12 +70,51 @@ export function TooltipGuideProvider({ children }: PropsWithChildren) {
   const activeGuidePage = useOnboardingStore((s) => s.activeGuidePage);
   const tooltipStep = useOnboardingStore((s) => s.tooltipStep);
   const setActiveGuidePage = useOnboardingStore((s) => s.setActiveGuidePage);
-  const nextTooltipStep = useOnboardingStore((s) => s.nextTooltipStep);
+  const setTooltipStep = useOnboardingStore((s) => s.setTooltipStep);
   const completeGuidePage = useOnboardingStore((s) => s.completeGuidePage);
   const completeTooltipGuide = useOnboardingStore((s) => s.completeTooltipGuide);
 
   const guideEnabled = !e2eMode && hasCompletedOnboarding && !hasCompletedTooltipGuide;
   const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [registeredTargets, setRegisteredTargets] = useState<ReadonlySet<string>>(new Set());
+
+  const registerTarget = useCallback((name: string) => {
+    setRegisteredTargets((prev) => {
+      if (prev.has(name)) return prev;
+      const nextSet = new Set(prev);
+      nextSet.add(name);
+      return nextSet;
+    });
+    return () => {
+      setRegisteredTargets((prev) => {
+        if (!prev.has(name)) return prev;
+        const nextSet = new Set(prev);
+        nextSet.delete(name);
+        return nextSet;
+      });
+    };
+  }, []);
+
+  const getAvailableSteps = useCallback(
+    (page: string): GuideStepConfig[] =>
+      getPageSteps(page).filter((step) => registeredTargets.has(step.targetName)),
+    [registeredTargets],
+  );
+
+  const finishPage = useCallback(
+    (page: string) => {
+      completeGuidePage(page);
+      setActiveGuidePage(null);
+
+      // If this was the last remaining incomplete page, complete the whole guide.
+      const remaining = GUIDE_PAGES.filter((p) => p !== page && !completedGuidePages.includes(p));
+      if (remaining.length === 0) {
+        completeTooltipGuide();
+      }
+    },
+    [completeGuidePage, setActiveGuidePage, completedGuidePages, completeTooltipGuide],
+  );
 
   // Auto-activate guide for current tab page
   useEffect(() => {
@@ -100,56 +146,52 @@ export function TooltipGuideProvider({ children }: PropsWithChildren) {
     };
   }, [pathname, guideEnabled, completedGuidePages, activeGuidePage, setActiveGuidePage]);
 
-  const totalStepsForPage = activeGuidePage ? getPageStepCount(activeGuidePage) : 0;
-  const isGuideActive = guideEnabled && activeGuidePage !== null && totalStepsForPage > 0;
+  // Skip steps whose target is not mounted; complete the page when no
+  // remaining step has a mounted target (otherwise the guide gets stuck
+  // and re-appears from step 0 on every visit).
+  useEffect(() => {
+    if (!guideEnabled || !activeGuidePage) return;
+
+    const cfg = getStepConfig(activeGuidePage, tooltipStep);
+    if (cfg && registeredTargets.has(cfg.targetName)) return;
+
+    // Small delay so freshly-mounted targets can register first.
+    const timer = setTimeout(() => {
+      const fallback = getAvailableSteps(activeGuidePage).find((s) => s.order >= tooltipStep);
+      if (fallback) {
+        setTooltipStep(fallback.order);
+      } else {
+        finishPage(activeGuidePage);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [
+    guideEnabled,
+    activeGuidePage,
+    tooltipStep,
+    registeredTargets,
+    getAvailableSteps,
+    setTooltipStep,
+    finishPage,
+  ]);
+
+  const isGuideActive = guideEnabled && activeGuidePage !== null;
 
   const next = useCallback(() => {
     if (!activeGuidePage) return;
-    const total = getPageStepCount(activeGuidePage);
-    if (tooltipStep < total - 1) {
-      nextTooltipStep();
+    const nextAvailable = getAvailableSteps(activeGuidePage).find((s) => s.order > tooltipStep);
+    if (nextAvailable) {
+      setTooltipStep(nextAvailable.order);
     } else {
-      // Last step of this page
-      completeGuidePage(activeGuidePage);
-      setActiveGuidePage(null);
-
-      // Check if all pages are now completed
-      const remaining = GUIDE_PAGES.filter(
-        (p) => p !== activeGuidePage && !completedGuidePages.includes(p),
-      );
-      if (remaining.length === 0) {
-        completeTooltipGuide();
-      }
+      finishPage(activeGuidePage);
     }
-  }, [
-    activeGuidePage,
-    tooltipStep,
-    nextTooltipStep,
-    completeGuidePage,
-    setActiveGuidePage,
-    completedGuidePages,
-    completeTooltipGuide,
-  ]);
+  }, [activeGuidePage, tooltipStep, getAvailableSteps, setTooltipStep, finishPage]);
 
   const skip = useCallback(() => {
     if (!activeGuidePage) return;
-    completeGuidePage(activeGuidePage);
-    setActiveGuidePage(null);
-
-    // If this was the last remaining incomplete page, complete the whole guide.
-    const remaining = GUIDE_PAGES.filter(
-      (p) => p !== activeGuidePage && !completedGuidePages.includes(p),
-    );
-    if (remaining.length === 0) {
-      completeTooltipGuide();
-    }
-  }, [
-    activeGuidePage,
-    completeGuidePage,
-    setActiveGuidePage,
-    completedGuidePages,
-    completeTooltipGuide,
-  ]);
+    finishPage(activeGuidePage);
+  }, [activeGuidePage, finishPage]);
 
   const skipAll = useCallback(() => {
     completeTooltipGuide();
@@ -159,7 +201,8 @@ export function TooltipGuideProvider({ children }: PropsWithChildren) {
     isGuideActive,
     activePage: activeGuidePage,
     currentStep: tooltipStep,
-    totalStepsForPage,
+    registeredTargets,
+    registerTarget,
     next,
     skip,
     skipAll,
@@ -177,6 +220,7 @@ export function useGuideStep(
   currentStep: number;
   totalSteps: number;
   isLastStep: boolean;
+  registerTarget: (name: string) => () => void;
   next: () => void;
   skip: () => void;
   skipAll: () => void;
@@ -184,15 +228,21 @@ export function useGuideStep(
   const ctx = useContext(TooltipGuideContext);
   const isActive = ctx.isGuideActive && ctx.activePage === page && ctx.currentStep === order;
   const stepConfig = getStepConfig(page, order);
-  const totalSteps = getPageStepCount(page);
-  const isLastStep = order === totalSteps - 1;
+
+  // Count only steps whose target is actually mounted so "1 / 2" stays honest
+  // when some targets are conditionally hidden.
+  const availableSteps = getPageSteps(page).filter((s) => ctx.registeredTargets.has(s.targetName));
+  const stepIndex = availableSteps.findIndex((s) => s.order === order);
+  const totalSteps = availableSteps.length;
+  const isLastStep = stepIndex >= 0 && stepIndex === totalSteps - 1;
 
   return {
     isActive,
     stepConfig,
-    currentStep: ctx.currentStep,
+    currentStep: stepIndex >= 0 ? stepIndex : 0,
     totalSteps,
     isLastStep,
+    registerTarget: ctx.registerTarget,
     next: ctx.next,
     skip: ctx.skip,
     skipAll: ctx.skipAll,

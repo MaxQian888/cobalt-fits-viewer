@@ -4,6 +4,7 @@ import { render, screen, fireEvent } from "@testing-library/react-native";
 import { GuideTarget } from "../GuideTarget";
 
 const mockNext = jest.fn();
+const mockRegisterTarget = jest.fn(() => () => {});
 const mockSkip = jest.fn();
 const mockSkipAll = jest.fn();
 
@@ -22,6 +23,7 @@ jest.mock("../../../hooks/common/useTooltipGuide", () => ({
     currentStep: mockCurrentStep,
     totalSteps: mockTotalSteps,
     isLastStep: mockIsLastStep,
+    registerTarget: mockRegisterTarget,
     next: mockNext,
     skip: mockSkip,
     skipAll: mockSkipAll,
