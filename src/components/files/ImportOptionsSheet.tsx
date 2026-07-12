@@ -1,4 +1,4 @@
-import { View, Text } from "react-native";
+import { View } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { BottomSheet, useThemeColor } from "heroui-native";
 import { useI18n } from "../../i18n/useI18n";
@@ -7,7 +7,6 @@ import { SheetActionItem } from "./SheetActionItem";
 
 const SHEET_MAX_SNAP_HEIGHT = 680;
 const SHEET_HEIGHT_RATIO = 0.85;
-const SHEET_MAX_SCROLL_RATIO = 0.7;
 
 interface ImportOptionsSheetProps {
   visible: boolean;
@@ -49,80 +48,92 @@ export function ImportOptionsSheet({
         <BottomSheet.Content
           snapPoints={[Math.min(SHEET_MAX_SNAP_HEIGHT, screenHeight * SHEET_HEIGHT_RATIO)]}
           enablePanDownToClose
+          enableOverDrag={false}
+          enableDynamicSizing={false}
+          contentContainerClassName="h-full px-0"
           backgroundStyle={{ backgroundColor: hexWithAlpha(surfaceColor, 0.95) }}
           handleIndicatorStyle={{ backgroundColor: mutedColor }}
         >
-          <View className={compact ? "px-4 pb-4" : "px-6 pb-8"}>
-            <Text className={`mb-1 font-bold text-foreground ${compact ? "text-base" : "text-lg"}`}>
-              {t("files.importOptions")}
-            </Text>
-            <Text className="mb-4 text-xs text-muted">{t("files.selectImportMethod")}</Text>
-
-            <BottomSheetScrollView
-              showsVerticalScrollIndicator={false}
-              style={{ maxHeight: screenHeight * SHEET_MAX_SCROLL_RATIO }}
+          <View className={compact ? "px-4 pb-3" : "px-6 pb-4"}>
+            <BottomSheet.Title
+              className={`mb-1 font-bold text-foreground ${compact ? "text-base" : "text-lg"}`}
             >
-              <View className={compact ? "gap-1.5" : "gap-2"}>
-                <SheetActionItem
-                  icon="document-outline"
-                  title={t("files.importFile")}
-                  subtitle={t("files.supportedFormatsShort")}
-                  onPress={onImportFile}
-                  compact={compact}
-                  showChevron
-                />
-                <SheetActionItem
-                  icon="folder-open-outline"
-                  title={t("files.importFolder")}
-                  subtitle={t("files.supportedFormatsHint")}
-                  onPress={onImportFolder}
-                  compact={compact}
-                  showChevron
-                />
-                <SheetActionItem
-                  icon="archive-outline"
-                  title={t("files.importZip")}
-                  subtitle={isZipImportAvailable ? "ZIP" : t("files.importZipUnavailable")}
-                  onPress={onImportZip}
-                  disabled={!isZipImportAvailable}
-                  compact={compact}
-                  showChevron
-                />
-                <SheetActionItem
-                  icon="cloud-download-outline"
-                  title={t("files.importFromUrl")}
-                  subtitle={`HTTP / HTTPS · ${t("files.supportedFormatsShort")}`}
-                  onPress={onImportUrl}
-                  compact={compact}
-                  showChevron
-                />
-                <SheetActionItem
-                  icon="clipboard-outline"
-                  title={t("files.importFromClipboard")}
-                  subtitle={t("files.supportedFormatsShort")}
-                  onPress={onImportClipboard}
-                  compact={compact}
-                  showChevron
-                />
-                <SheetActionItem
-                  icon="images-outline"
-                  title={t("files.importFromMediaLibrary")}
-                  subtitle={t("files.mediaLibraryHint")}
-                  onPress={onImportMediaLibrary}
-                  compact={compact}
-                  showChevron
-                />
-                <SheetActionItem
-                  icon="videocam-outline"
-                  title={t("files.recordVideo")}
-                  subtitle={t("files.recordVideoHint")}
-                  onPress={onRecordVideo}
-                  compact={compact}
-                  showChevron
-                />
-              </View>
-            </BottomSheetScrollView>
+              {t("files.importOptions")}
+            </BottomSheet.Title>
+            <BottomSheet.Description className="text-xs text-muted">
+              {t("files.selectImportMethod")}
+            </BottomSheet.Description>
           </View>
+
+          <BottomSheetScrollView
+            style={{ flex: 1 }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={
+              compact
+                ? { paddingHorizontal: 16, paddingBottom: 16 }
+                : { paddingHorizontal: 24, paddingBottom: 32 }
+            }
+          >
+            <View className={compact ? "gap-1.5" : "gap-2"}>
+              <SheetActionItem
+                icon="document-outline"
+                title={t("files.importFile")}
+                subtitle={t("files.supportedFormatsShort")}
+                onPress={onImportFile}
+                compact={compact}
+                showChevron
+              />
+              <SheetActionItem
+                icon="folder-open-outline"
+                title={t("files.importFolder")}
+                subtitle={t("files.supportedFormatsHint")}
+                onPress={onImportFolder}
+                compact={compact}
+                showChevron
+              />
+              <SheetActionItem
+                icon="archive-outline"
+                title={t("files.importZip")}
+                subtitle={isZipImportAvailable ? "ZIP" : t("files.importZipUnavailable")}
+                onPress={onImportZip}
+                disabled={!isZipImportAvailable}
+                compact={compact}
+                showChevron
+              />
+              <SheetActionItem
+                icon="cloud-download-outline"
+                title={t("files.importFromUrl")}
+                subtitle={`HTTP / HTTPS · ${t("files.supportedFormatsShort")}`}
+                onPress={onImportUrl}
+                compact={compact}
+                showChevron
+              />
+              <SheetActionItem
+                icon="clipboard-outline"
+                title={t("files.importFromClipboard")}
+                subtitle={t("files.supportedFormatsShort")}
+                onPress={onImportClipboard}
+                compact={compact}
+                showChevron
+              />
+              <SheetActionItem
+                icon="images-outline"
+                title={t("files.importFromMediaLibrary")}
+                subtitle={t("files.mediaLibraryHint")}
+                onPress={onImportMediaLibrary}
+                compact={compact}
+                showChevron
+              />
+              <SheetActionItem
+                icon="videocam-outline"
+                title={t("files.recordVideo")}
+                subtitle={t("files.recordVideoHint")}
+                onPress={onRecordVideo}
+                compact={compact}
+                showChevron
+              />
+            </View>
+          </BottomSheetScrollView>
         </BottomSheet.Content>
       </BottomSheet.Portal>
     </BottomSheet>

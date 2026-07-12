@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text } from "react-native";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import {
   BottomSheet,
   Button,
@@ -124,7 +125,15 @@ export function FolderZipImportOptionsSheet({
       <BottomSheet isOpen={visible} onOpenChange={onOpenChange}>
         <BottomSheet.Portal>
           <BottomSheet.Overlay />
-          <BottomSheet.Content snapPoints={[isLandscape ? "70%" : "76%"]}>
+          <BottomSheet.Content
+            snapPoints={[isLandscape ? "70%" : "76%"]}
+            enableOverDrag={false}
+            enableDynamicSizing={false}
+            keyboardBehavior="interactive"
+            keyboardBlurBehavior="restore"
+            android_keyboardInputMode="adjustResize"
+            contentContainerClassName="h-full px-0"
+          >
             <View className="px-5 py-3">
               <BottomSheet.Title>{title}</BottomSheet.Title>
               <Text className="text-xs text-muted mt-1">{t("files.importPlacementHint")}</Text>
@@ -132,166 +141,172 @@ export function FolderZipImportOptionsSheet({
 
             <Separator />
 
-            <View className="px-5 py-3 gap-3">
-              <Text className="text-xs font-semibold text-foreground">
-                {t("files.importDestination")}
-              </Text>
+            <BottomSheetScrollView
+              style={{ flex: 1 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View className="px-5 py-3 gap-3">
+                <Text className="text-xs font-semibold text-foreground">
+                  {t("files.importDestination")}
+                </Text>
 
-              <RadioGroup
-                value={destinationMode}
-                onValueChange={handleDestinationChange}
-                className="gap-2"
-              >
-                <RadioGroup.Item value="root">
-                  {({ isSelected }) => (
-                    <Card
-                      testID="e2e-action-tabs__index-import-placement-dest-root"
-                      variant="secondary"
-                      className={isSelected ? "border border-success" : ""}
-                    >
-                      <Card.Body className="p-3 flex-row items-center justify-between">
-                        <View className="flex-row items-center gap-3 flex-1">
-                          <Ionicons
-                            name="home-outline"
-                            size={18}
-                            color={isSelected ? successColor : mutedColor}
-                          />
-                          <View className="flex-1">
-                            <Text className="text-sm font-semibold text-foreground">
-                              {t("files.importDestinationRoot")}
-                            </Text>
-                            <Text className="text-[10px] text-muted">
-                              {t("files.importDestinationRootHint")}
-                            </Text>
-                          </View>
-                        </View>
-                        {isSelected && (
-                          <Ionicons name="checkmark-circle" size={20} color={successColor} />
-                        )}
-                      </Card.Body>
-                    </Card>
-                  )}
-                </RadioGroup.Item>
-
-                <RadioGroup.Item value="existing">
-                  {({ isSelected }) => (
-                    <Card
-                      testID="e2e-action-tabs__index-import-placement-dest-existing"
-                      variant="secondary"
-                      className={isSelected ? "border border-success" : ""}
-                    >
-                      <Card.Body className="p-3 gap-2">
-                        <View className="flex-row items-center justify-between gap-3">
+                <RadioGroup
+                  value={destinationMode}
+                  onValueChange={handleDestinationChange}
+                  className="gap-2"
+                >
+                  <RadioGroup.Item value="root">
+                    {({ isSelected }) => (
+                      <Card
+                        testID="e2e-action-tabs__index-import-placement-dest-root"
+                        variant="secondary"
+                        className={isSelected ? "border border-success" : ""}
+                      >
+                        <Card.Body className="p-3 flex-row items-center justify-between">
                           <View className="flex-row items-center gap-3 flex-1">
                             <Ionicons
-                              name="folder-open-outline"
+                              name="home-outline"
                               size={18}
                               color={isSelected ? successColor : mutedColor}
                             />
                             <View className="flex-1">
                               <Text className="text-sm font-semibold text-foreground">
-                                {t("files.importDestinationExisting")}
-                              </Text>
-                              <Text className="text-[10px] text-muted" numberOfLines={1}>
-                                {formatGroupLabel(
-                                  selectedGroup,
-                                  t("files.importDestinationChooseFolder"),
-                                )}
-                              </Text>
-                            </View>
-                          </View>
-                          <Button
-                            testID="e2e-action-tabs__index-import-placement-open-folder-picker"
-                            size="sm"
-                            variant="ghost"
-                            onPress={() => {
-                              setDestinationMode("existing");
-                              setShowFolderPicker(true);
-                            }}
-                          >
-                            <Button.Label>{t("common.select")}</Button.Label>
-                          </Button>
-                        </View>
-                        {isSelected && (
-                          <View className="items-end">
-                            <Ionicons name="checkmark-circle" size={20} color={successColor} />
-                          </View>
-                        )}
-                      </Card.Body>
-                    </Card>
-                  )}
-                </RadioGroup.Item>
-
-                <RadioGroup.Item value="new">
-                  {({ isSelected }) => (
-                    <Card
-                      testID="e2e-action-tabs__index-import-placement-dest-new"
-                      variant="secondary"
-                      className={isSelected ? "border border-success" : ""}
-                    >
-                      <Card.Body className="p-3 gap-2">
-                        <View className="flex-row items-center justify-between gap-3">
-                          <View className="flex-row items-center gap-3 flex-1">
-                            <Ionicons
-                              name="add-circle-outline"
-                              size={18}
-                              color={isSelected ? successColor : mutedColor}
-                            />
-                            <View className="flex-1">
-                              <Text className="text-sm font-semibold text-foreground">
-                                {t("files.importDestinationNew")}
+                                {t("files.importDestinationRoot")}
                               </Text>
                               <Text className="text-[10px] text-muted">
-                                {t("files.importDestinationNewHint")}
+                                {t("files.importDestinationRootHint")}
                               </Text>
                             </View>
                           </View>
                           {isSelected && (
                             <Ionicons name="checkmark-circle" size={20} color={successColor} />
                           )}
-                        </View>
+                        </Card.Body>
+                      </Card>
+                    )}
+                  </RadioGroup.Item>
 
-                        <TextField>
-                          <Input
-                            testID="e2e-action-tabs__index-import-placement-new-folder-name"
-                            value={newFolderName}
-                            onChangeText={setNewFolderName}
-                            placeholder={t("files.importDestinationNewPlaceholder")}
-                            autoCorrect={false}
-                            autoCapitalize="none"
-                            isDisabled={!isSelected}
-                          />
-                        </TextField>
-                        <Text className="text-[10px] text-muted">
-                          {t("files.importDestinationNewOptional")}
-                        </Text>
-                      </Card.Body>
-                    </Card>
-                  )}
-                </RadioGroup.Item>
-              </RadioGroup>
+                  <RadioGroup.Item value="existing">
+                    {({ isSelected }) => (
+                      <Card
+                        testID="e2e-action-tabs__index-import-placement-dest-existing"
+                        variant="secondary"
+                        className={isSelected ? "border border-success" : ""}
+                      >
+                        <Card.Body className="p-3 gap-2">
+                          <View className="flex-row items-center justify-between gap-3">
+                            <View className="flex-row items-center gap-3 flex-1">
+                              <Ionicons
+                                name="folder-open-outline"
+                                size={18}
+                                color={isSelected ? successColor : mutedColor}
+                              />
+                              <View className="flex-1">
+                                <Text className="text-sm font-semibold text-foreground">
+                                  {t("files.importDestinationExisting")}
+                                </Text>
+                                <Text className="text-[10px] text-muted" numberOfLines={1}>
+                                  {formatGroupLabel(
+                                    selectedGroup,
+                                    t("files.importDestinationChooseFolder"),
+                                  )}
+                                </Text>
+                              </View>
+                            </View>
+                            <Button
+                              testID="e2e-action-tabs__index-import-placement-open-folder-picker"
+                              size="sm"
+                              variant="ghost"
+                              onPress={() => {
+                                setDestinationMode("existing");
+                                setShowFolderPicker(true);
+                              }}
+                            >
+                              <Button.Label>{t("common.select")}</Button.Label>
+                            </Button>
+                          </View>
+                          {isSelected && (
+                            <View className="items-end">
+                              <Ionicons name="checkmark-circle" size={20} color={successColor} />
+                            </View>
+                          )}
+                        </Card.Body>
+                      </Card>
+                    )}
+                  </RadioGroup.Item>
 
-              <Separator />
+                  <RadioGroup.Item value="new">
+                    {({ isSelected }) => (
+                      <Card
+                        testID="e2e-action-tabs__index-import-placement-dest-new"
+                        variant="secondary"
+                        className={isSelected ? "border border-success" : ""}
+                      >
+                        <Card.Body className="p-3 gap-2">
+                          <View className="flex-row items-center justify-between gap-3">
+                            <View className="flex-row items-center gap-3 flex-1">
+                              <Ionicons
+                                name="add-circle-outline"
+                                size={18}
+                                color={isSelected ? successColor : mutedColor}
+                              />
+                              <View className="flex-1">
+                                <Text className="text-sm font-semibold text-foreground">
+                                  {t("files.importDestinationNew")}
+                                </Text>
+                                <Text className="text-[10px] text-muted">
+                                  {t("files.importDestinationNewHint")}
+                                </Text>
+                              </View>
+                            </View>
+                            {isSelected && (
+                              <Ionicons name="checkmark-circle" size={20} color={successColor} />
+                            )}
+                          </View>
 
-              <View className="flex-row items-center justify-between">
-                <View className="flex-1 pr-3">
-                  <Text className="text-xs font-semibold text-foreground">
-                    {t("files.importPreserveStructure")}
-                  </Text>
-                  <Text className="text-[10px] text-muted">
-                    {t("files.importPreserveStructureHint")}
-                  </Text>
+                          <TextField>
+                            <Input
+                              testID="e2e-action-tabs__index-import-placement-new-folder-name"
+                              value={newFolderName}
+                              onChangeText={setNewFolderName}
+                              placeholder={t("files.importDestinationNewPlaceholder")}
+                              autoCorrect={false}
+                              autoCapitalize="none"
+                              isDisabled={!isSelected}
+                            />
+                          </TextField>
+                          <Text className="text-[10px] text-muted">
+                            {t("files.importDestinationNewOptional")}
+                          </Text>
+                        </Card.Body>
+                      </Card>
+                    )}
+                  </RadioGroup.Item>
+                </RadioGroup>
+
+                <Separator />
+
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text className="text-xs font-semibold text-foreground">
+                      {t("files.importPreserveStructure")}
+                    </Text>
+                    <Text className="text-[10px] text-muted">
+                      {t("files.importPreserveStructureHint")}
+                    </Text>
+                  </View>
+                  <Switch
+                    testID="e2e-action-tabs__index-import-placement-toggle-preserve-structure"
+                    isSelected={preserveStructure}
+                    onSelectedChange={setPreserveStructure}
+                    isDisabled={destinationMode === "root"}
+                  >
+                    <Switch.Thumb />
+                  </Switch>
                 </View>
-                <Switch
-                  testID="e2e-action-tabs__index-import-placement-toggle-preserve-structure"
-                  isSelected={preserveStructure}
-                  onSelectedChange={setPreserveStructure}
-                  isDisabled={destinationMode === "root"}
-                >
-                  <Switch.Thumb />
-                </Switch>
               </View>
-            </View>
+            </BottomSheetScrollView>
 
             <Separator />
             <View className="px-5 py-3 flex-row gap-2">
