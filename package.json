@@ -109,14 +109,20 @@
       "picomatch": "^2.3.2",
       "yaml": "^2.8.3",
       "write-file-atomic": "^5.0.0"
-    }
+    },
+    "onlyBuiltDependencies": [
+      "@shopify/react-native-skia"
+    ]
   },
   "packageManager": "pnpm@10.28.1",
   "private": true,
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
+    "android:device": "expo run:android --device",
     "ios": "expo run:ios",
+    "ios:device": "expo run:ios --device",
+    "start:device": "expo start --dev-client --tunnel",
     "web": "expo start --web",
     "build": "expo export --platform web --clear",
     "lint": "eslint .",
