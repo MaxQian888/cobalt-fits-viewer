@@ -54,7 +54,6 @@ describe("useGallery", () => {
     });
     useGalleryStore.setState({
       viewMode: "grid",
-      gridColumns: 3,
       filterObject: "",
       filterFilter: "",
       filterDateRange: null,

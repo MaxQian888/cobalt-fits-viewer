@@ -6,22 +6,22 @@ import {
   mockSafeAreaInsets,
   mockSettingsHeader,
   mockUseI18n,
-} from "../testUtils";
+} from "./testUtils";
 
 jest.mock("../../../i18n/useI18n", () => ({
-  useI18n: () => require("../testUtils").mockUseI18n(),
+  useI18n: () => require("./testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () => require("./testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => require("../testUtils").mockSafeAreaInsets(),
+  useSafeAreaInsets: () => require("./testUtils").mockSafeAreaInsets(),
 }));
 
 jest.mock("../../../components/settings", () => ({
-  SettingsHeader: require("../testUtils").mockSettingsHeader,
+  SettingsHeader: require("./testUtils").mockSettingsHeader,
 }));
 
 jest.mock("../../../components/settings/processing", () => ({

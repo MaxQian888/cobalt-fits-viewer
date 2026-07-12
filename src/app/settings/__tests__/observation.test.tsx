@@ -15,7 +15,7 @@ import {
   mockUseI18n,
   mockPicker,
   resetMockPicker,
-} from "../testUtils";
+} from "./testUtils";
 
 const mockSettingsState = {
   autoGroupByObject: true,
@@ -52,31 +52,36 @@ const mockSettingsState = {
   setTargetActionControlMode: jest.fn(),
   setTargetActionSizePreset: jest.fn(),
   setTargetActionAutoScaleFromFont: jest.fn(),
+  resetSection: jest.fn(),
 };
 
+jest.mock("../../../hooks/common/useHapticFeedback", () => ({
+  useHapticFeedback: () => require("./testUtils").mockHaptics(),
+}));
+
 jest.mock("../../../i18n/useI18n", () => ({
-  useI18n: () => require("../testUtils").mockUseI18n(),
+  useI18n: () => require("./testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () => require("./testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => require("../testUtils").mockSafeAreaInsets(),
+  useSafeAreaInsets: () => require("./testUtils").mockSafeAreaInsets(),
 }));
 
 jest.mock("../../../stores/app/useSettingsStore", () => ({
   useSettingsStore: (selector: (state: typeof mockSettingsState) => unknown) =>
-    require("../testUtils").mockSelectorHook(mockSettingsState)(selector),
+    require("./testUtils").mockSelectorHook(mockSettingsState)(selector),
 }));
 
 jest.mock("../../../hooks/common/useSettingsPicker", () => ({
-  useSettingsPicker: () => require("../testUtils").mockPicker,
+  useSettingsPicker: () => require("./testUtils").mockPicker,
 }));
 
 jest.mock("../../../components/settings", () => {
-  const { mockSettingsHeader: header, mockSettingsSection: section } = require("../testUtils");
+  const { mockSettingsHeader: header, mockSettingsSection: section } = require("./testUtils");
   return {
     SettingsHeader: header,
     SettingsSection: section,
@@ -84,19 +89,19 @@ jest.mock("../../../components/settings", () => {
 });
 
 jest.mock("../../../components/common/SettingsRow", () => ({
-  SettingsRow: require("../testUtils").mockSettingsRow,
+  SettingsRow: require("./testUtils").mockSettingsRow,
 }));
 
 jest.mock("../../../components/common/SettingsToggleRow", () => ({
-  SettingsToggleRow: require("../testUtils").mockSettingsToggleRow,
+  SettingsToggleRow: require("./testUtils").mockSettingsToggleRow,
 }));
 
 jest.mock("../../../components/common/OptionPickerModal", () => ({
-  OptionPickerModal: require("../testUtils").mockOptionPickerModal,
+  OptionPickerModal: require("./testUtils").mockOptionPickerModal,
 }));
 
 jest.mock("heroui-native", () => {
-  const { mockSeparator: mockSeparatorComponent } = require("../testUtils");
+  const { mockSeparator: mockSeparatorComponent } = require("./testUtils");
   return {
     Separator: mockSeparatorComponent,
   };
@@ -236,5 +241,13 @@ describe("settings/observation.tsx route", () => {
     expect(mockSettingsState.setSessionShowExposureCount).toHaveBeenCalledWith(false);
     expect(mockSettingsState.setSessionShowFilters).toHaveBeenCalledWith(false);
     expect(mockSettingsState.setTargetActionAutoScaleFromFont).toHaveBeenCalledWith(true);
+  });
+
+  it("resets the observation section", () => {
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("reset-settings.targetDefaults"));
+
+    expect(mockSettingsState.resetSection).toHaveBeenCalledWith("observation");
   });
 });

@@ -1,13 +1,17 @@
-import { View, Text } from "react-native";
+import { View, Text, Alert } from "react-native";
 import { Button, Chip, Dialog, Input, Separator, TextField } from "heroui-native";
 import { useI18n } from "../../../i18n/useI18n";
 import { SettingsSection } from "../SettingsSection";
 import { ClassificationRuleCard } from "./ClassificationRuleCard";
 import { AddRuleForm } from "./AddRuleForm";
 import { useFrameClassification } from "../../../hooks/gallery/useFrameClassification";
+import { useHapticFeedback } from "../../../hooks/common/useHapticFeedback";
+import { useSettingsStore } from "../../../stores/app/useSettingsStore";
 
 export function ProcessingFrameClassSection() {
   const { t } = useI18n();
+  const haptics = useHapticFeedback();
+  const confirmDestructiveActions = useSettingsStore((s) => s.confirmDestructiveActions);
   const {
     frameClassificationConfig,
     frameTypeDefinitions,
@@ -51,6 +55,34 @@ export function ProcessingFrameClassSection() {
     runReclassify,
     resetFrameClassificationConfig,
   } = useFrameClassification();
+
+  const handleResetFrameClassification = () => {
+    haptics.selection();
+    if (!confirmDestructiveActions) {
+      resetFrameClassificationConfig();
+      return;
+    }
+    Alert.alert(t("settings.resetFrameClassification"), t("settings.resetSectionConfirm"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("common.reset"),
+        style: "destructive",
+        onPress: () => resetFrameClassificationConfig(),
+      },
+    ]);
+  };
+
+  const handleRemoveRule = (ruleId: string) => {
+    haptics.selection();
+    if (!confirmDestructiveActions) {
+      removeRule(ruleId);
+      return;
+    }
+    Alert.alert(t("common.delete"), t("settings.deleteRuleConfirm"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("common.delete"), style: "destructive", onPress: () => removeRule(ruleId) },
+    ]);
+  };
 
   return (
     <>
@@ -142,7 +174,7 @@ export function ProcessingFrameClassSection() {
               matchedType={evaluateRuleMatch(rule.id)}
               testValue={ruleTestValues[rule.id] ?? ""}
               onUpdateRule={updateRule}
-              onRemoveRule={removeRule}
+              onRemoveRule={handleRemoveRule}
               onTestValueChange={(ruleId, value) =>
                 setRuleTestValues((prev) => ({ ...prev, [ruleId]: value }))
               }
@@ -198,7 +230,7 @@ export function ProcessingFrameClassSection() {
           <Button
             className="mt-2"
             variant="ghost"
-            onPress={resetFrameClassificationConfig}
+            onPress={handleResetFrameClassification}
             isDisabled={isReclassifying}
           >
             <Button.Label>{t("settings.resetFrameClassification")}</Button.Label>

@@ -136,6 +136,7 @@ export default function AppearanceSettingsScreen() {
 
   // Display settings
   const language = useSettingsStore((s) => s.language);
+  const confirmDestructiveActions = useSettingsStore((s) => s.confirmDestructiveActions);
   const theme = useSettingsStore((s) => s.theme);
   const orientationLock = useSettingsStore((s) => s.orientationLock);
   const setLanguage = useSettingsStore((s) => s.setLanguage);
@@ -506,7 +507,14 @@ export default function AppearanceSettingsScreen() {
               className="w-full"
               onPress={() => {
                 haptics.selection();
-                resetStyle();
+                if (!confirmDestructiveActions) {
+                  resetStyle();
+                  return;
+                }
+                Alert.alert(t("settings.resetStyle"), t("settings.resetSectionConfirm"), [
+                  { text: t("common.cancel"), style: "cancel" },
+                  { text: t("common.reset"), style: "destructive", onPress: () => resetStyle() },
+                ]);
               }}
             >
               <Button.Label>{t("settings.resetStyle")}</Button.Label>
@@ -720,8 +728,9 @@ export default function AppearanceSettingsScreen() {
                       <PressableFeedback
                         key={key}
                         onPress={() => {
+                          if (isActive) return;
                           haptics.selection();
-                          setAccentColor(isActive ? null : key);
+                          setAccentColor(key);
                         }}
                         accessibilityRole="radio"
                         accessibilityState={{ checked: isActive }}
@@ -874,7 +883,13 @@ export default function AppearanceSettingsScreen() {
                   <Switch
                     testID="e2e-toggle-settings__appearance-live-preview"
                     isSelected={livePreviewEnabled}
-                    onSelectedChange={setLivePreviewEnabled}
+                    onSelectedChange={(enabled) => {
+                      setLivePreviewEnabled(enabled);
+                      if (!enabled) {
+                        // Discard unconfirmed draft edits so inputs match the applied theme.
+                        setCustomDraft(cloneDraft(customThemeColors));
+                      }
+                    }}
                   />
                 </View>
               </Card.Body>
@@ -1018,17 +1033,37 @@ export default function AppearanceSettingsScreen() {
                   <Button
                     size="sm"
                     onPress={() => {
-                      if (!savedThemeName.trim()) return;
-                      const ok = saveTheme(savedThemeName.trim(), customThemeColors);
-                      if (ok) {
-                        haptics.selection();
-                        setSavedThemeName("");
-                      } else {
-                        haptics.notify(Haptics.NotificationFeedbackType.Warning);
-                        Alert.alert(t("common.error"), t("settings.savedThemeFull"));
+                      const name = savedThemeName.trim();
+                      if (!name) return;
+                      const doSave = () => {
+                        const ok = saveTheme(name, customThemeColors);
+                        if (ok) {
+                          haptics.selection();
+                          setSavedThemeName("");
+                        } else {
+                          haptics.notify(Haptics.NotificationFeedbackType.Warning);
+                          Alert.alert(t("common.error"), t("settings.savedThemeFull"));
+                        }
+                      };
+                      const isOverwrite = savedThemes.some((saved) => saved.name === name);
+                      if (!isOverwrite) {
+                        doSave();
+                        return;
                       }
+                      Alert.alert(
+                        t("settings.savedThemeSave"),
+                        t("settings.savedThemeOverwriteConfirm", { name }),
+                        [
+                          { text: t("common.cancel"), style: "cancel" },
+                          { text: t("common.confirm"), onPress: doSave },
+                        ],
+                      );
                     }}
-                    isDisabled={!savedThemeName.trim() || savedThemes.length >= MAX_SAVED_THEMES}
+                    isDisabled={
+                      !savedThemeName.trim() ||
+                      (savedThemes.length >= MAX_SAVED_THEMES &&
+                        !savedThemes.some((saved) => saved.name === savedThemeName.trim()))
+                    }
                   >
                     <Button.Label>{t("settings.savedThemeSave")}</Button.Label>
                   </Button>
@@ -1077,9 +1112,25 @@ export default function AppearanceSettingsScreen() {
                       <Button
                         size="sm"
                         variant="ghost"
+                        accessibilityLabel={t("common.delete")}
                         onPress={() => {
                           haptics.selection();
-                          deleteSavedTheme(saved.name);
+                          if (!confirmDestructiveActions) {
+                            deleteSavedTheme(saved.name);
+                            return;
+                          }
+                          Alert.alert(
+                            t("common.delete"),
+                            t("settings.savedThemeDeleteConfirm", { name: saved.name }),
+                            [
+                              { text: t("common.cancel"), style: "cancel" },
+                              {
+                                text: t("common.delete"),
+                                style: "destructive",
+                                onPress: () => deleteSavedTheme(saved.name),
+                              },
+                            ],
+                          );
                         }}
                       >
                         <Ionicons name="trash-outline" size={14} color={dangerPreview} />

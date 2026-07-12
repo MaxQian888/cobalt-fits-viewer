@@ -367,6 +367,7 @@ jest.mock("heroui-native", () => {
   BottomSheet.Overlay = c("bottom-sheet-overlay");
   BottomSheet.Content = c("bottom-sheet-content");
   BottomSheet.Title = (props) => React.createElement(Text, props, props.children);
+  BottomSheet.Description = (props) => React.createElement(Text, props, props.children);
   BottomSheet.Close = c("bottom-sheet-close");
 
   const Tabs = c("tabs");

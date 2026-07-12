@@ -1,4 +1,6 @@
 import { View, ScrollView, Alert } from "react-native";
+import * as Linking from "expo-linking";
+import { useRouter } from "expo-router";
 import { Button, Separator } from "heroui-native";
 import { SettingsHeader } from "../../components/settings";
 import { SettingsToggleRow } from "../../components/common/SettingsToggleRow";
@@ -19,8 +21,11 @@ import { LogViewer } from "../../components/common/LogViewer";
 import { useSettingsPicker } from "../../hooks/common/useSettingsPicker";
 import type { LogLevel } from "../../lib/logger";
 
+const CHANGELOG_URL = "https://github.com/ElementAstro/cobalt-fits-viewer/releases";
+
 export default function AboutSettingsScreen() {
   const { t } = useI18n();
+  const router = useRouter();
   const haptics = useHapticFeedback();
   const { contentPaddingTop, horizontalPadding } = useResponsiveLayout();
   const insets = useSafeAreaInsets();
@@ -105,11 +110,32 @@ export default function AboutSettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <SettingsHeader title={t("settings.categories.about")} />
+        <SettingsHeader
+          title={t("settings.categories.about")}
+          testID="e2e-action-settings__about-back"
+        />
 
         {/* About & Updates */}
         <SettingsSection title={t("settings.about")}>
           <UpdateChecker />
+          <Separator />
+          <SettingsRow
+            testID="e2e-action-settings__about-open-changelog"
+            icon="newspaper-outline"
+            label={t("settings.changelog")}
+            onPress={() => {
+              void Linking.openURL(CHANGELOG_URL).catch(() => {
+                Alert.alert(t("common.error"), t("share.failed"));
+              });
+            }}
+          />
+          <Separator />
+          <SettingsRow
+            testID="e2e-action-settings__about-open-licenses"
+            icon="document-text-outline"
+            label={t("settings.licenses")}
+            onPress={() => router.push("/settings/licenses")}
+          />
         </SettingsSection>
 
         <Separator className="my-4" />
@@ -207,12 +233,10 @@ export default function AboutSettingsScreen() {
             resetTooltipGuide();
             haptics.notify(Haptics.NotificationFeedbackType.Success);
           }}
-          accessibilityLabel={t("onboarding.restartTooltipGuide" as Parameters<typeof t>[0])}
+          accessibilityLabel={t("onboarding.restartTooltipGuide")}
         >
           <Ionicons name="chatbubble-ellipses-outline" size={16} />
-          <Button.Label>
-            {t("onboarding.restartTooltipGuide" as Parameters<typeof t>[0])}
-          </Button.Label>
+          <Button.Label>{t("onboarding.restartTooltipGuide")}</Button.Label>
         </Button>
 
         <View className="h-3" />

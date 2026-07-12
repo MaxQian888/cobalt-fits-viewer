@@ -42,6 +42,6 @@ describe("SettingsHeader", () => {
 
     const btn = screen.getByTestId("back-btn");
     expect(btn.props.accessibilityRole).toBe("button");
-    expect(btn.props.accessibilityLabel).toBe("Go back");
+    expect(btn.props.accessibilityLabel).toBe("Back");
   });
 });

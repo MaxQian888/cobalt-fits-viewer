@@ -54,6 +54,16 @@ let mockFiles = [
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    const { useEffect } = require("react");
+    useEffect(cb, [cb]);
+  },
+}));
+
+const mockEmptyTrash = jest.fn(() => ({ deleted: 0, failed: 0 }));
+
+jest.mock("../../../hooks/files/useFileManager", () => ({
+  useFileManager: () => ({ emptyTrash: mockEmptyTrash }),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -68,11 +78,11 @@ jest.mock("expo-haptics", () => ({
 }));
 
 jest.mock("../../../i18n/useI18n", () => ({
-  useI18n: () => require("../testUtils").mockUseI18n(),
+  useI18n: () => require("./testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () => require("./testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("../../../hooks/common/useHapticFeedback", () => ({
@@ -80,20 +90,20 @@ jest.mock("../../../hooks/common/useHapticFeedback", () => ({
 }));
 
 jest.mock("../../../components/settings", () => ({
-  SettingsHeader: require("../testUtils").mockSettingsHeader,
-  SettingsSection: require("../testUtils").mockSettingsSection,
+  SettingsHeader: require("./testUtils").mockSettingsHeader,
+  SettingsSection: require("./testUtils").mockSettingsSection,
 }));
 
 jest.mock("../../../components/common/SettingsRow", () => ({
-  SettingsRow: require("../testUtils").mockSettingsRow,
+  SettingsRow: require("./testUtils").mockSettingsRow,
 }));
 
 jest.mock("../../../components/common/SettingsSliderRow", () => ({
-  SettingsSliderRow: require("../testUtils").mockSettingsSliderRow,
+  SettingsSliderRow: require("./testUtils").mockSettingsSliderRow,
 }));
 
 jest.mock("heroui-native", () => ({
-  Separator: require("../testUtils").mockSeparator,
+  Separator: require("./testUtils").mockSeparator,
 }));
 
 jest.mock("../../../stores/files/useFitsStore", () => ({
@@ -211,6 +221,9 @@ describe("settings/storage.tsx route", () => {
   it("applies thumbnail slider changes immediately via set + prune + refresh", () => {
     render(<Screen />);
 
+    // The focus effect fires one refresh on mount; only count the slider-driven one.
+    mockRefreshStorageStats.mockClear();
+
     fireEvent.press(
       screen.getByTestId("e2e-action-settings__storage-slider-thumbnail-cache-size__change"),
     );
@@ -221,6 +234,22 @@ describe("settings/storage.tsx route", () => {
       { force: true },
     );
     expect(mockRefreshStorageStats).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes storage stats when the screen gains focus", () => {
+    render(<Screen />);
+
+    expect(mockRefreshStorageStats).toHaveBeenCalled();
+  });
+
+  it("empties trash through the disk-deleting path and refreshes stats", () => {
+    mockBreakdown = { ...mockBreakdown, trashCount: 2, trashTotalBytes: 22 };
+    mockEmptyTrash.mockReturnValueOnce({ deleted: 2, failed: 0 });
+
+    render(<Screen />);
+    fireEvent.press(screen.getByTestId("settings-row-files.emptyTrash"));
+
+    expect(mockEmptyTrash).toHaveBeenCalledTimes(1);
   });
 
   it("uses batchUpdateFiles and clears all cache types via unified clear action", () => {

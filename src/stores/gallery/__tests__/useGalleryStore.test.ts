@@ -4,7 +4,6 @@ describe("useGalleryStore", () => {
   beforeEach(() => {
     useGalleryStore.setState({
       viewMode: "grid",
-      gridColumns: 3,
       isSelectionMode: false,
       selectedIds: [],
       filterObject: "",
@@ -23,18 +22,15 @@ describe("useGalleryStore", () => {
   it("has expected defaults", () => {
     const s = useGalleryStore.getState();
     expect(s.viewMode).toBe("grid");
-    expect(s.gridColumns).toBe(3);
     expect(s.isSelectionMode).toBe(false);
     expect(s.selectedIds).toEqual([]);
   });
 
-  it("updates view mode and grid columns", () => {
+  it("updates view mode", () => {
     useGalleryStore.getState().setViewMode("timeline");
-    useGalleryStore.getState().setGridColumns(4);
 
     const s = useGalleryStore.getState();
     expect(s.viewMode).toBe("timeline");
-    expect(s.gridColumns).toBe(4);
   });
 
   it("manages selection state", () => {

@@ -57,6 +57,7 @@ export type SettingsSection =
   | "stacking"
   | "editor"
   | "export"
+  | "converter"
   | "compose"
   | "video"
   | "performance"
@@ -600,14 +601,8 @@ const SECTION_KEYS: Record<SettingsSection, Array<keyof SettingsDataState>> = {
     "stackingAlignmentInlierThreshold",
   ],
   editor: ["defaultBlurSigma", "defaultSharpenAmount", "defaultDenoiseRadius", "editorMaxUndo"],
-  export: [
-    "defaultExportFormat",
-    "defaultExportQuality",
-    "includeAnnotationsByDefault",
-    "defaultConverterFormat",
-    "defaultConverterQuality",
-    "batchNamingRule",
-  ],
+  export: ["defaultExportFormat", "defaultExportQuality", "includeAnnotationsByDefault"],
+  converter: ["defaultConverterFormat", "defaultConverterQuality", "batchNamingRule"],
   compose: [
     "defaultComposePreset",
     "composeRedWeight",
@@ -947,6 +942,7 @@ function sanitizeSettingsPatch(
     integer?: boolean;
   }> = [
     { key: "thumbnailQuality", min: 10, max: 100, integer: true },
+    { key: "defaultExportQuality", min: 1, max: 100, integer: true },
     { key: "thumbnailSize", min: 64, max: 2048, integer: true },
     { key: "thumbnailCacheMaxSizeMB", min: 50, max: 2000, integer: true },
     { key: "sessionGapMinutes", min: 15, max: 1440, integer: true },
@@ -1063,6 +1059,25 @@ function sanitizeSettingsPatch(
   }
 
   const enumRules: Partial<Record<keyof SettingsDataState, readonly (string | number)[]>> = {
+    defaultStretch: ["linear", "sqrt", "log", "asinh", "power", "zscale", "minmax", "percentile"],
+    defaultColormap: [
+      "grayscale",
+      "inverted",
+      "heat",
+      "cool",
+      "thermal",
+      "rainbow",
+      "jet",
+      "viridis",
+      "plasma",
+      "magma",
+      "inferno",
+      "cividis",
+      "cubehelix",
+      "red",
+      "green",
+      "blue",
+    ],
     defaultGridColumns: [2, 3, 4],
     mapPreset: ["standard", "dark", "satellite", "terrain3d"],
     language: ["en", "zh"],
@@ -1351,7 +1366,8 @@ export const useSettingsStore = create<SettingsStoreState>()(
       setThumbnailCacheMaxSizeMB: (size) =>
         get().applySettingsPatch({ thumbnailCacheMaxSizeMB: size }),
       setDefaultExportFormat: (format) => set({ defaultExportFormat: format }),
-      setDefaultExportQuality: (quality) => set({ defaultExportQuality: quality }),
+      setDefaultExportQuality: (quality) =>
+        get().applySettingsPatch({ defaultExportQuality: quality }),
       setIncludeAnnotationsByDefault: (value) => set({ includeAnnotationsByDefault: value }),
       setAutoGroupByObject: (value) => set({ autoGroupByObject: value }),
       setAutoDetectDuplicates: (value) => set({ autoDetectDuplicates: value }),

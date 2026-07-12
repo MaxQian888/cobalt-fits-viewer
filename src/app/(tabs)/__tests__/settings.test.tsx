@@ -3,30 +3,30 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import Screen from "../settings";
 
 jest.mock("expo-router", () => ({
-  useRouter: () => require("../../settings/testUtils").mockRouter,
+  useRouter: () => require("../../settings/__tests__/testUtils").mockRouter,
 }));
 
 jest.mock("../../../i18n/useI18n", () => ({
-  useI18n: () => require("../../settings/testUtils").mockUseI18n(),
+  useI18n: () => require("../../settings/__tests__/testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../../settings/testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () => require("../../settings/__tests__/testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => require("../../settings/testUtils").mockSafeAreaInsets(),
+  useSafeAreaInsets: () => require("../../settings/__tests__/testUtils").mockSafeAreaInsets(),
 }));
 
 jest.mock("../../../hooks/common/useHapticFeedback", () => ({
-  useHapticFeedback: () => require("../../settings/testUtils").mockHaptics(),
+  useHapticFeedback: () => require("../../settings/__tests__/testUtils").mockHaptics(),
 }));
 
 describe("(tabs)/settings.tsx route", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    require("../../settings/testUtils").resetMockRouter();
-    require("../../settings/testUtils").setMockResponsiveLayout({
+    require("../../settings/__tests__/testUtils").resetMockRouter();
+    require("../../settings/__tests__/testUtils").setMockResponsiveLayout({
       horizontalPadding: 16,
     });
   });
@@ -43,7 +43,7 @@ describe("(tabs)/settings.tsx route", () => {
 
     fireEvent.press(screen.getByTestId("e2e-action-settings__index-open-appearance"));
 
-    expect(require("../../settings/testUtils").mockRouter.push).toHaveBeenCalledWith(
+    expect(require("../../settings/__tests__/testUtils").mockRouter.push).toHaveBeenCalledWith(
       "/settings/appearance",
     );
   });

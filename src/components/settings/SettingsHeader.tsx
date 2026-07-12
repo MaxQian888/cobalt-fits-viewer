@@ -2,6 +2,7 @@ import { View, Text } from "react-native";
 import { useRouter } from "expo-router";
 import { Button, useThemeColor } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useI18n } from "../../i18n/useI18n";
 
 interface SettingsHeaderProps {
   title: string;
@@ -10,6 +11,7 @@ interface SettingsHeaderProps {
 
 export function SettingsHeader({ title, testID }: SettingsHeaderProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const mutedColor = useThemeColor("muted");
 
   return (
@@ -21,7 +23,7 @@ export function SettingsHeader({ title, testID }: SettingsHeaderProps) {
         isIconOnly
         onPress={() => router.back()}
         accessibilityRole="button"
-        accessibilityLabel="Go back"
+        accessibilityLabel={t("common.back")}
       >
         <Ionicons name="arrow-back" size={16} color={mutedColor} />
       </Button>

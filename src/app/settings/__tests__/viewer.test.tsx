@@ -17,13 +17,24 @@ import {
   mockUseI18n,
   mockPicker,
   resetMockPicker,
-} from "../testUtils";
+} from "./testUtils";
 
 const mockSettingsState = {
   defaultStretch: "zscale",
   defaultColormap: "viridis",
+  defaultStretchParams: {
+    asinhSoftening: 10,
+    powerExponent: 0.5,
+    percentileLow: 1,
+    percentileHigh: 99,
+    zscaleContrast: 0.25,
+  },
+  autoStretchOnOpen: true,
   setDefaultStretch: jest.fn(),
   setDefaultColormap: jest.fn(),
+  setDefaultStretchParams: jest.fn(),
+  setAutoStretchOnOpen: jest.fn(),
+  resetSection: jest.fn(),
   defaultShowGrid: true,
   defaultShowCrosshair: false,
   defaultShowPixelInfo: true,
@@ -69,32 +80,32 @@ const mockSettingsState = {
 };
 
 jest.mock("../../../i18n/useI18n", () => ({
-  useI18n: () => require("../testUtils").mockUseI18n(),
+  useI18n: () => require("./testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () => require("./testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => require("../testUtils").mockSafeAreaInsets(),
+  useSafeAreaInsets: () => require("./testUtils").mockSafeAreaInsets(),
 }));
 
 jest.mock("../../../stores/app/useSettingsStore", () => ({
   useSettingsStore: (selector: (state: typeof mockSettingsState) => unknown) =>
-    require("../testUtils").mockSelectorHook(mockSettingsState)(selector),
+    require("./testUtils").mockSelectorHook(mockSettingsState)(selector),
 }));
 
 jest.mock("../../../hooks/common/useSettingsPicker", () => ({
-  useSettingsPicker: () => require("../testUtils").mockPicker,
+  useSettingsPicker: () => require("./testUtils").mockPicker,
 }));
 
 jest.mock("../../../hooks/common/useHapticFeedback", () => ({
-  useHapticFeedback: () => require("../testUtils").mockHaptics(),
+  useHapticFeedback: () => require("./testUtils").mockHaptics(),
 }));
 
 jest.mock("../../../components/settings", () => {
-  const { mockSettingsHeader: header, mockSettingsSection: section } = require("../testUtils");
+  const { mockSettingsHeader: header, mockSettingsSection: section } = require("./testUtils");
   return {
     SettingsHeader: header,
     SettingsSection: section,
@@ -102,26 +113,26 @@ jest.mock("../../../components/settings", () => {
 });
 
 jest.mock("../../../components/common/SettingsRow", () => ({
-  SettingsRow: require("../testUtils").mockSettingsRow,
+  SettingsRow: require("./testUtils").mockSettingsRow,
 }));
 
 jest.mock("../../../components/common/SettingsToggleRow", () => ({
-  SettingsToggleRow: require("../testUtils").mockSettingsToggleRow,
+  SettingsToggleRow: require("./testUtils").mockSettingsToggleRow,
 }));
 
 jest.mock("../../../components/common/SimpleSlider", () => ({
-  SimpleSlider: require("../testUtils").mockSimpleSlider,
+  SimpleSlider: require("./testUtils").mockSimpleSlider,
 }));
 
 jest.mock("../../../components/common/OptionPickerModal", () => ({
-  OptionPickerModal: require("../testUtils").mockOptionPickerModal,
+  OptionPickerModal: require("./testUtils").mockOptionPickerModal,
 }));
 
 jest.mock("heroui-native", () => {
   const {
     mockInput: mockInputField,
     mockSeparator: mockSeparatorComponent,
-  } = require("../testUtils");
+  } = require("./testUtils");
   return {
     Separator: mockSeparatorComponent,
     Input: mockInputField,
@@ -168,5 +179,81 @@ describe("settings/viewer.tsx route", () => {
     fireEvent.press(screen.getByTestId("picker-option-settings.defaultHistogramMode-cdf"));
 
     expect(mockSettingsState.setDefaultHistogramMode).toHaveBeenCalledWith("cdf");
+  });
+
+  it("toggles auto stretch on open", () => {
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("settings-toggle-settings.autoStretchOnOpen"));
+
+    expect(mockSettingsState.setAutoStretchOnOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("resets the viewer section from the first section", () => {
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("reset-settings.viewer"));
+
+    expect(mockSettingsState.resetSection).toHaveBeenCalledWith("viewer");
+  });
+
+  it("edits the zscale contrast default stretch parameter", () => {
+    mockSettingsState.defaultStretch = "zscale";
+
+    render(<Screen />);
+    // First SimpleSlider on the page is the stretch-parameter slider in section 1.
+    fireEvent.press(screen.getAllByTestId("simple-slider")[0]);
+
+    expect(mockSettingsState.setDefaultStretchParams).toHaveBeenCalledWith({
+      zscaleContrast: 1.25,
+    });
+  });
+
+  it("edits the asinh softening default stretch parameter", () => {
+    mockSettingsState.defaultStretch = "asinh";
+
+    render(<Screen />);
+    fireEvent.press(screen.getAllByTestId("simple-slider")[0]);
+
+    expect(mockSettingsState.setDefaultStretchParams).toHaveBeenCalledWith({
+      asinhSoftening: 11,
+    });
+    mockSettingsState.defaultStretch = "zscale";
+  });
+
+  it("edits the power exponent default stretch parameter", () => {
+    mockSettingsState.defaultStretch = "power";
+
+    render(<Screen />);
+    fireEvent.press(screen.getAllByTestId("simple-slider")[0]);
+
+    expect(mockSettingsState.setDefaultStretchParams).toHaveBeenCalledWith({
+      powerExponent: 1.5,
+    });
+    mockSettingsState.defaultStretch = "zscale";
+  });
+
+  it("edits both percentile default stretch parameters", () => {
+    mockSettingsState.defaultStretch = "percentile";
+
+    render(<Screen />);
+    const sliders = screen.getAllByTestId("simple-slider");
+    fireEvent.press(sliders[0]);
+    fireEvent.press(sliders[1]);
+
+    expect(mockSettingsState.setDefaultStretchParams).toHaveBeenCalledWith({ percentileLow: 2 });
+    expect(mockSettingsState.setDefaultStretchParams).toHaveBeenCalledWith({
+      percentileHigh: 100,
+    });
+    mockSettingsState.defaultStretch = "zscale";
+  });
+
+  it("renders a linear stretch without any stretch parameter slider in section one", () => {
+    mockSettingsState.defaultStretch = "linear";
+
+    render(<Screen />);
+
+    expect(screen.getByText("viewer.stretchLinear")).toBeTruthy();
+    mockSettingsState.defaultStretch = "zscale";
   });
 });

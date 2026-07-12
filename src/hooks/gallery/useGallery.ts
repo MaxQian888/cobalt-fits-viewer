@@ -20,7 +20,7 @@ export function useGallery() {
   const defaultSortOrder = useSettingsStore((s) => s.defaultGallerySortOrder);
 
   const viewMode = useGalleryStore((s) => s.viewMode);
-  const gridColumns = useGalleryStore((s) => s.gridColumns);
+  const gridColumns = useSettingsStore((s) => s.defaultGridColumns);
   const filterObject = useGalleryStore((s) => s.filterObject);
   const filterFilter = useGalleryStore((s) => s.filterFilter);
   const filterDateRange = useGalleryStore((s) => s.filterDateRange);

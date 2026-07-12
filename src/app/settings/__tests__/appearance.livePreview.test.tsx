@@ -233,4 +233,17 @@ describe("AppearanceSettingsScreen — custom theme live preview", () => {
     unmount();
     expect(mockSettingsState.rollbackThemePreview).toHaveBeenCalled();
   });
+
+  it("force-disables live preview when leaving custom mode", () => {
+    const { rerender } = render(<AppearanceSettingsScreen />);
+
+    const toggle = screen.getByTestId("e2e-toggle-settings__appearance-live-preview");
+    act(() => toggle.props.onSelectedChange(true));
+
+    (mockSettingsState as { themeColorMode: string }).themeColorMode = "preset";
+    rerender(<AppearanceSettingsScreen />);
+
+    expect(mockSettingsState.rollbackThemePreview).toHaveBeenCalled();
+    (mockSettingsState as { themeColorMode: string }).themeColorMode = "custom";
+  });
 });

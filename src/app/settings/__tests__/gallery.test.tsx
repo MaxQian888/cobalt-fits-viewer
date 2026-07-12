@@ -15,7 +15,7 @@ import {
   mockUseI18n,
   mockPicker,
   resetMockPicker,
-} from "../testUtils";
+} from "./testUtils";
 
 const mockSettingsState = {
   defaultGridColumns: 3,
@@ -40,35 +40,36 @@ const mockSettingsState = {
   setThumbnailShowObject: jest.fn(),
   setThumbnailShowFilter: jest.fn(),
   setThumbnailShowExposure: jest.fn(),
+  resetSection: jest.fn(),
 };
 
 jest.mock("../../../i18n/useI18n", () => ({
-  useI18n: () => require("../testUtils").mockUseI18n(),
+  useI18n: () => require("./testUtils").mockUseI18n(),
 }));
 
 jest.mock("../../../hooks/common/useResponsiveLayout", () => ({
-  useResponsiveLayout: () => require("../testUtils").mockResponsiveLayout(),
+  useResponsiveLayout: () => require("./testUtils").mockResponsiveLayout(),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => require("../testUtils").mockSafeAreaInsets(),
+  useSafeAreaInsets: () => require("./testUtils").mockSafeAreaInsets(),
 }));
 
 jest.mock("../../../stores/app/useSettingsStore", () => ({
   useSettingsStore: (selector: (state: typeof mockSettingsState) => unknown) =>
-    require("../testUtils").mockSelectorHook(mockSettingsState)(selector),
+    require("./testUtils").mockSelectorHook(mockSettingsState)(selector),
 }));
 
 jest.mock("../../../hooks/common/useSettingsPicker", () => ({
-  useSettingsPicker: () => require("../testUtils").mockPicker,
+  useSettingsPicker: () => require("./testUtils").mockPicker,
 }));
 
 jest.mock("../../../hooks/common/useHapticFeedback", () => ({
-  useHapticFeedback: () => require("../testUtils").mockHaptics(),
+  useHapticFeedback: () => require("./testUtils").mockHaptics(),
 }));
 
 jest.mock("../../../components/settings", () => {
-  const { mockSettingsHeader: header, mockSettingsSection: section } = require("../testUtils");
+  const { mockSettingsHeader: header, mockSettingsSection: section } = require("./testUtils");
   return {
     SettingsHeader: header,
     SettingsSection: section,
@@ -76,19 +77,19 @@ jest.mock("../../../components/settings", () => {
 });
 
 jest.mock("../../../components/common/SettingsRow", () => ({
-  SettingsRow: require("../testUtils").mockSettingsRow,
+  SettingsRow: require("./testUtils").mockSettingsRow,
 }));
 
 jest.mock("../../../components/common/SettingsToggleRow", () => ({
-  SettingsToggleRow: require("../testUtils").mockSettingsToggleRow,
+  SettingsToggleRow: require("./testUtils").mockSettingsToggleRow,
 }));
 
 jest.mock("../../../components/common/OptionPickerModal", () => ({
-  OptionPickerModal: require("../testUtils").mockOptionPickerModal,
+  OptionPickerModal: require("./testUtils").mockOptionPickerModal,
 }));
 
 jest.mock("heroui-native", () => {
-  const { mockSeparator: mockSeparatorComponent } = require("../testUtils");
+  const { mockSeparator: mockSeparatorComponent } = require("./testUtils");
   return {
     Separator: mockSeparatorComponent,
   };
@@ -112,6 +113,22 @@ describe("settings/gallery.tsx route", () => {
 
     expect(screen.getByTestId("e2e-screen-settings__gallery")).toBeTruthy();
     expect(screen.getByText("settings.fileListCompact")).toBeTruthy();
+  });
+
+  it("renders the folder file list label when style is folder", () => {
+    mockSettingsState.fileListStyle = "folder";
+
+    render(<Screen />);
+
+    expect(screen.getByText("files.folders")).toBeTruthy();
+  });
+
+  it("resets the gallery section", () => {
+    render(<Screen />);
+
+    fireEvent.press(screen.getByTestId("reset-settings.gallery"));
+
+    expect(mockSettingsState.resetSection).toHaveBeenCalledWith("gallery");
   });
 
   it("renders alternate file list labels for grid and list modes", () => {
