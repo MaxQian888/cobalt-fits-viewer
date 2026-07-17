@@ -19,13 +19,17 @@ const GRID_OPTIONS: Array<{ label: string; value: 2 | 3 | 4 }> = [
 ];
 const THUMB_QUALITY_OPTIONS = [
   { label: "60%", value: 60 },
-  { label: "80%", value: 80 },
+  { label: "75%", value: 75 },
+  { label: "85%", value: 85 },
   { label: "95%", value: 95 },
+  { label: "100%", value: 100 },
 ];
 const THUMB_SIZE_OPTIONS = [
   { label: "128px", value: 128 },
   { label: "256px", value: 256 },
   { label: "512px", value: 512 },
+  { label: "1024px", value: 1024 },
+  { label: "2048px", value: 2048 },
 ];
 const GALLERY_SORT_BY_VALUES = ["name", "date", "size", "object", "filter"] as const;
 const GALLERY_SORT_ORDER_VALUES = ["asc", "desc"] as const;

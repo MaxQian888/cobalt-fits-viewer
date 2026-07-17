@@ -576,6 +576,10 @@ export default function ViewerDetailScreen() {
 
   // Measurement tool (needs calibration which is computed later, so we pass undefined initially)
   const measurement = useMeasurement(latestSolvedJob?.result?.calibration ?? file?.wcsCalibration);
+  // handlePixelTap 只依赖这两个成员；依赖整个 measurement 对象（每次渲染新建）
+  // 会让 onPixelTap 引用永不稳定，击穿 FitsCanvas 的 memo。
+  const measurementIsActive = measurement.isActive;
+  const measurementAddPoint = measurement.addPoint;
 
   const exportSource = useMemo(
     () => ({
@@ -643,6 +647,13 @@ export default function ViewerDetailScreen() {
     canvasHeight: 0,
   });
   const canvasRef = useRef<FitsCanvasHandle>(null);
+  // Ref 镜像最新 transform：缩放/平移处理器从这里读值即可保持引用稳定，
+  // 不随每次 transform 通知重建（否则 web 热键监听等会高频重挂）。
+  const canvasTransformRef = useRef<CanvasTransform>(canvasTransform);
+  const handleTransformChange = useCallback((t: CanvasTransform) => {
+    canvasTransformRef.current = t;
+    setCanvasTransform(t);
+  }, []);
 
   useEffect(() => {
     StatusBar.setHidden(isLandscape || isFullscreen, "fade");
@@ -711,6 +722,24 @@ export default function ViewerDetailScreen() {
     },
     [router],
   );
+
+  // 传给 memo 化子组件（FitsCanvas / Minimap / ZoomControls）的回调必须
+  // 引用稳定，否则每次屏幕重渲染都会击穿 memo。
+  const handleSwipeToNext = useCallback(() => {
+    if (nextId) navigateTo(nextId);
+  }, [nextId, navigateTo]);
+
+  const handleSwipeToPrev = useCallback(() => {
+    if (prevId) navigateTo(prevId);
+  }, [prevId, navigateTo]);
+
+  const handleMinimapNavigate = useCallback((tx: number, ty: number) => {
+    canvasRef.current?.setTransform(tx, ty);
+  }, []);
+
+  const handleSetTransform = useCallback((tx: number, ty: number, s?: number) => {
+    canvasRef.current?.setTransform(tx, ty, s);
+  }, []);
 
   const navigateToAstrometryResult = useCallback(
     (jobId: string) => {
@@ -858,62 +887,55 @@ export default function ViewerDetailScreen() {
   }, []);
 
   const handleZoomIn = useCallback(() => {
-    const target = canvasTransform.scale * 1.5;
+    const t = canvasTransformRef.current;
+    const target = t.scale * 1.5;
     const { x, y } = zoomAroundCenter(
-      canvasTransform.scale,
+      t.scale,
       target,
-      canvasTransform.translateX,
-      canvasTransform.translateY,
-      canvasTransform.canvasWidth,
-      canvasTransform.canvasHeight,
+      t.translateX,
+      t.translateY,
+      t.canvasWidth,
+      t.canvasHeight,
     );
     canvasRef.current?.setTransform(x, y, target);
-  }, [canvasTransform]);
+  }, []);
 
   const handleZoomOut = useCallback(() => {
-    const target = canvasTransform.scale / 1.5;
+    const t = canvasTransformRef.current;
+    const target = t.scale / 1.5;
     const { x, y } = zoomAroundCenter(
-      canvasTransform.scale,
+      t.scale,
       target,
-      canvasTransform.translateX,
-      canvasTransform.translateY,
-      canvasTransform.canvasWidth,
-      canvasTransform.canvasHeight,
+      t.translateX,
+      t.translateY,
+      t.canvasWidth,
+      t.canvasHeight,
     );
     canvasRef.current?.setTransform(x, y, target);
-  }, [canvasTransform]);
+  }, []);
 
   const handleOneToOne = useCallback(() => {
     const dims = dimensions;
-    if (!dims || canvasTransform.canvasWidth <= 0 || canvasTransform.canvasHeight <= 0) return;
+    const t = canvasTransformRef.current;
+    if (!dims || t.canvasWidth <= 0 || t.canvasHeight <= 0) return;
     const imgW = renderWidth || dims.width;
     const imgH = renderHeight || dims.height;
-    const target = computeOneToOneScale(
-      imgW,
-      imgH,
-      canvasTransform.canvasWidth,
-      canvasTransform.canvasHeight,
-    );
+    const target = computeOneToOneScale(imgW, imgH, t.canvasWidth, t.canvasHeight);
     const { x, y } = zoomAroundCenter(
-      canvasTransform.scale,
+      t.scale,
       target,
-      canvasTransform.translateX,
-      canvasTransform.translateY,
-      canvasTransform.canvasWidth,
-      canvasTransform.canvasHeight,
+      t.translateX,
+      t.translateY,
+      t.canvasWidth,
+      t.canvasHeight,
     );
     canvasRef.current?.setTransform(x, y, target);
-  }, [canvasTransform, dimensions, renderWidth, renderHeight]);
+  }, [dimensions, renderWidth, renderHeight]);
 
-  const handlePan = useCallback(
-    (dx: number, dy: number) => {
-      canvasRef.current?.setTransform(
-        canvasTransform.translateX + dx,
-        canvasTransform.translateY + dy,
-      );
-    },
-    [canvasTransform],
-  );
+  const handlePan = useCallback((dx: number, dy: number) => {
+    const t = canvasTransformRef.current;
+    canvasRef.current?.setTransform(t.translateX + dx, t.translateY + dy);
+  }, []);
 
   useViewerHotkeys({
     enabled: !isFullscreen,
@@ -956,8 +978,8 @@ export default function ViewerDetailScreen() {
       setCursorPosition(x, y, val);
 
       // Route to measurement tool when active
-      if (measurement.isActive) {
-        measurement.addPoint(x, y);
+      if (measurementIsActive) {
+        measurementAddPoint(x, y);
         return;
       }
 
@@ -985,7 +1007,8 @@ export default function ViewerDetailScreen() {
       rgbChannels,
       dimensions,
       setCursorPosition,
-      measurement,
+      measurementIsActive,
+      measurementAddPoint,
       showAnnotations,
       latestSolvedJob,
       visibleAnnotationTypes,
@@ -1743,7 +1766,7 @@ export default function ViewerDetailScreen() {
               cursorX={cursorX}
               cursorY={cursorY}
               onPixelTap={handlePixelTap}
-              onTransformChange={setCanvasTransform}
+              onTransformChange={handleTransformChange}
               gridColor={settingsGridColor}
               gridOpacity={settingsGridOpacity}
               crosshairColor={settingsCrosshairColor}
@@ -1752,8 +1775,8 @@ export default function ViewerDetailScreen() {
               maxScale={settingsMaxScale}
               doubleTapScale={settingsDoubleTapScale}
               gestureConfig={canvasGestureConfig}
-              onSwipeLeft={() => nextId && navigateTo(nextId)}
-              onSwipeRight={() => prevId && navigateTo(prevId)}
+              onSwipeLeft={handleSwipeToNext}
+              onSwipeRight={handleSwipeToPrev}
               onLongPress={toggleFullscreen}
               interactionEnabled={!isRegionSelectActive}
               wheelZoomEnabled
@@ -1802,7 +1825,7 @@ export default function ViewerDetailScreen() {
               viewportTranslateY={canvasTransform.translateY}
               canvasWidth={canvasTransform.canvasWidth}
               canvasHeight={canvasTransform.canvasHeight}
-              onNavigate={(tx: number, ty: number) => canvasRef.current?.setTransform(tx, ty)}
+              onNavigate={handleMinimapNavigate}
             />
 
             {/* Astrometry Annotation Overlay */}
@@ -1930,7 +1953,7 @@ export default function ViewerDetailScreen() {
               imageWidth={renderWidth || dimensions.width}
               imageHeight={renderHeight || dimensions.height}
               bottomOffset={zoomControlsBottomOffset}
-              onSetTransform={(tx, ty, s) => canvasRef.current?.setTransform(tx, ty, s)}
+              onSetTransform={handleSetTransform}
             />
 
             {/* Compass Indicator */}

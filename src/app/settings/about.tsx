@@ -69,12 +69,12 @@ export default function AboutSettingsScreen() {
   };
 
   const handleResetAll = () => {
-    haptics.notify(Haptics.NotificationFeedbackType.Warning);
     if (!confirmDestructiveActions) {
       doResetAll();
       return;
     }
 
+    haptics.notify(Haptics.NotificationFeedbackType.Warning);
     Alert.alert(t("settings.resetAll"), t("settings.resetAllConfirm"), [
       { text: t("common.cancel"), style: "cancel" },
       {
@@ -134,6 +134,7 @@ export default function AboutSettingsScreen() {
             testID="e2e-action-settings__about-open-licenses"
             icon="document-text-outline"
             label={t("settings.licenses")}
+            value={t("settings.licensesDetail")}
             onPress={() => router.push("/settings/licenses")}
           />
         </SettingsSection>
@@ -178,6 +179,7 @@ export default function AboutSettingsScreen() {
           <SettingsRow
             icon="funnel-outline"
             label={t("logs.logMinLevel")}
+            description={t("logs.logMinLevelDesc")}
             value={logMinLevel.toUpperCase()}
             onPress={() => openPicker("logLevel")}
           />
@@ -185,6 +187,7 @@ export default function AboutSettingsScreen() {
           <SettingsRow
             icon="albums-outline"
             label={t("logs.logMaxEntries")}
+            description={t("logs.logMaxEntriesDesc")}
             value={`${logMaxEntries}`}
             onPress={() => openPicker("logMaxEntries")}
           />
@@ -192,6 +195,7 @@ export default function AboutSettingsScreen() {
           <SettingsToggleRow
             icon="terminal-outline"
             label={t("logs.logConsoleOutput")}
+            description={t("logs.logConsoleOutputDesc")}
             isSelected={logConsoleOutput}
             onSelectedChange={setLogConsoleOutput}
           />
@@ -199,6 +203,7 @@ export default function AboutSettingsScreen() {
           <SettingsToggleRow
             icon="save-outline"
             label={t("logs.logPersistEnabled")}
+            description={t("logs.logPersistEnabledDesc")}
             isSelected={logPersistEnabled}
             onSelectedChange={setLogPersistEnabled}
           />

@@ -4,8 +4,12 @@ import { flushPromises } from "../../__test-helpers__/testUtils";
 
 jest.mock("../../../lib/viewer/rendering", () => ({
   renderTrueColorFromRgbChannels: jest.fn(() => new Uint8ClampedArray([1, 2, 3, 255])),
-  renderTrueColorPreviewFromRgbChannels: jest.fn(() => ({
-    rgbaData: new Uint8ClampedArray([9, 9, 9, 255]),
+  downsampleRgbChannels: jest.fn(() => ({
+    channels: {
+      r: new Float32Array([0]),
+      g: new Float32Array([0]),
+      b: new Float32Array([0]),
+    },
     width: 1,
     height: 1,
   })),
@@ -17,7 +21,7 @@ jest.mock("../../../lib/viewer/rendering", () => ({
 const renderingLib = jest.requireMock("../../../lib/viewer/rendering") as {
   renderTrueColorFromRgbChannels: jest.Mock;
   renderTrueColorFromRgbChannelsChunked: jest.Mock;
-  renderTrueColorPreviewFromRgbChannels: jest.Mock;
+  downsampleRgbChannels: jest.Mock;
   shouldUseChunkedRgbRender: jest.Mock;
 };
 
@@ -71,8 +75,9 @@ describe("useImageProcessing (render modes)", () => {
       });
     });
 
-    // Preview is applied immediately
-    expect(renderingLib.renderTrueColorPreviewFromRgbChannels).toHaveBeenCalledTimes(1);
+    // Preview is applied immediately (cached downsample + direct render)
+    expect(renderingLib.downsampleRgbChannels).toHaveBeenCalledTimes(1);
+    expect(renderingLib.renderTrueColorFromRgbChannels).toHaveBeenCalledTimes(1);
     expect(result.current.displayWidth).toBe(1);
     expect(result.current.displayHeight).toBe(1);
 

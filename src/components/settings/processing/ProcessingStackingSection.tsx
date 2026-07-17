@@ -11,6 +11,7 @@ import { OptionPickerModal } from "../../common/OptionPickerModal";
 import { useSettingsPicker } from "../../../hooks/common/useSettingsPicker";
 import { ALIGNMENT_MODE_I18N } from "./constants";
 import { StackingDetectionRows } from "./StackingDetectionRows";
+import { PROFILE_PRESETS } from "../../../lib/stacking/starDetection";
 
 const STACK_METHOD_VALUES = [
   "average",
@@ -56,10 +57,10 @@ export function ProcessingStackingSection() {
     setDefaultSigmaValue,
     setDefaultAlignmentMode,
     setDefaultEnableQuality,
-    setStackingDetectionProfile,
     setStackingUseAnnotatedForAlignment,
     setStackingRansacMaxIterations,
     setStackingAlignmentInlierThreshold,
+    applySettingsPatch,
     resetSection,
   } = useSettingsStore(
     useShallow((s) => ({
@@ -75,13 +76,42 @@ export function ProcessingStackingSection() {
       setDefaultSigmaValue: s.setDefaultSigmaValue,
       setDefaultAlignmentMode: s.setDefaultAlignmentMode,
       setDefaultEnableQuality: s.setDefaultEnableQuality,
-      setStackingDetectionProfile: s.setStackingDetectionProfile,
       setStackingUseAnnotatedForAlignment: s.setStackingUseAnnotatedForAlignment,
       setStackingRansacMaxIterations: s.setStackingRansacMaxIterations,
       setStackingAlignmentInlierThreshold: s.setStackingAlignmentInlierThreshold,
+      applySettingsPatch: s.applySettingsPatch,
       resetSection: s.resetSection,
     })),
   );
+
+  // Selecting a detection profile applies that profile's full preset into the
+  // individual stackingDetect* keys. Without this the profile is inert: every
+  // consumer sends the explicit params, which override the preset in
+  // resolveOptions(), so fast/balanced/accurate would otherwise be identical.
+  const applyDetectionProfile = (profile: (typeof STACKING_DETECTION_PROFILE_VALUES)[number]) => {
+    const preset = PROFILE_PRESETS[profile];
+    applySettingsPatch({
+      stackingDetectionProfile: profile,
+      stackingDetectSigmaThreshold: preset.sigmaThreshold,
+      stackingDetectMaxStars: preset.maxStars,
+      stackingDetectMinArea: preset.minArea,
+      stackingDetectMaxArea: preset.maxArea,
+      stackingDetectBorderMargin: preset.borderMargin,
+      stackingBackgroundMeshSize: preset.meshSize,
+      stackingDetectSigmaClipIters: preset.sigmaClipIters,
+      stackingDetectApplyMatchedFilter: preset.applyMatchedFilter,
+      stackingFilterFwhm: preset.filterFwhm,
+      stackingDeblendNLevels: preset.deblendNLevels,
+      stackingDeblendMinContrast: preset.deblendMinContrast,
+      stackingDetectConnectivity: preset.connectivity,
+      stackingDetectMinFwhm: preset.minFwhm,
+      stackingMaxFwhm: preset.maxFwhm,
+      stackingMaxEllipticity: preset.maxEllipticity,
+      stackingDetectMinSharpness: preset.minSharpness,
+      stackingDetectMaxSharpness: preset.maxSharpness,
+      stackingDetectSnrMin: preset.snrMin,
+    });
+  };
 
   const stackMethodLabel = (value: (typeof STACK_METHOD_VALUES)[number]) =>
     t(STACK_METHOD_I18N[value] ?? value);
@@ -111,6 +141,7 @@ export function ProcessingStackingSection() {
       <SettingsSection
         title={t("settings.stackingDefaults")}
         collapsible
+        defaultCollapsed
         onReset={() => {
           haptics.selection();
           resetSection("stacking");
@@ -210,7 +241,7 @@ export function ProcessingStackingSection() {
         title={t("settings.stackingDetectionProfile")}
         options={stackingDetectionProfileOptions}
         selectedValue={stackingDetectionProfile}
-        onSelect={setStackingDetectionProfile}
+        onSelect={applyDetectionProfile}
         onClose={closePicker}
       />
     </>

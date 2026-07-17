@@ -11,6 +11,92 @@ import { getColormapLUT, LUT_SIZE } from "./colormaps";
 export { applyStretch, applyViewerTone, getExtent } from "./stretchAlgorithms";
 export { applyColormap } from "./colormaps";
 
+// ===== 色调 LUT 快速路径 =====
+
+// 超过该像素数时，把整条色调链 + colormap 烘焙成 LUT 后逐像素查表，
+// 替代逐像素闭包链（stretch/gamma/tone 每像素多次函数调用与超越函数）。
+// 65536 项的输入量化误差远小于 GPU 路径已在使用的 4096 项 LUT；
+// 小图保持精确路径（也保证既有黄金测试逐字节不变）。
+const TONE_LUT_MIN_PIXELS = 262_144;
+const TONE_LUT_SIZE = 65_536;
+const TONE_LUT_MAX = TONE_LUT_SIZE - 1;
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
+/**
+ * 烘焙 tone + colormap → RGBA 字节 LUT。
+ * 索引 j 对应 raw = bp + (j / TONE_LUT_MAX) * span。
+ */
+function bakeToneColormapLut(
+  toneScalar: (raw: number) => number,
+  bp: number,
+  span: number,
+  colormapLut: Uint8Array,
+): Uint8Array {
+  const bytes = new Uint8Array(TONE_LUT_SIZE * 4);
+  const lutMax = LUT_SIZE - 1;
+  const step = span / TONE_LUT_MAX;
+  for (let j = 0; j < TONE_LUT_SIZE; j++) {
+    const idx = Math.round(toneScalar(bp + j * step) * lutMax) * 3;
+    const off = j * 4;
+    bytes[off] = colormapLut[idx];
+    bytes[off + 1] = colormapLut[idx + 1];
+    bytes[off + 2] = colormapLut[idx + 2];
+    bytes[off + 3] = 255;
+  }
+  return bytes;
+}
+
+/**
+ * 用烘焙 LUT 把 pixels[start, end) 映射进 rgba。
+ * NaN → (0,0,0,255)，±Inf 分别钳到 LUT 两端，与精确路径行为一致。
+ */
+function mapPixelsThroughToneLut(
+  pixels: Float32Array,
+  start: number,
+  end: number,
+  rgba: Uint8ClampedArray,
+  lutBytes: Uint8Array,
+  bp: number,
+  span: number,
+): void {
+  const scale = TONE_LUT_MAX / span;
+  if (IS_LITTLE_ENDIAN) {
+    const packed = new Uint32Array(lutBytes.buffer, lutBytes.byteOffset, TONE_LUT_SIZE);
+    const out = new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.length >> 2);
+    for (let i = start; i < end; i++) {
+      const raw = pixels[i];
+      if (raw !== raw) {
+        out[i] = 0xff000000;
+        continue;
+      }
+      let f = (raw - bp) * scale;
+      if (!(f > 0)) f = 0;
+      else if (f > TONE_LUT_MAX) f = TONE_LUT_MAX;
+      out[i] = packed[(f + 0.5) | 0];
+    }
+    return;
+  }
+  for (let i = start; i < end; i++) {
+    const raw = pixels[i];
+    const off = i * 4;
+    if (raw !== raw) {
+      rgba[off] = 0;
+      rgba[off + 1] = 0;
+      rgba[off + 2] = 0;
+      rgba[off + 3] = 255;
+      continue;
+    }
+    let f = (raw - bp) * scale;
+    if (!(f > 0)) f = 0;
+    else if (f > TONE_LUT_MAX) f = TONE_LUT_MAX;
+    const src = ((f + 0.5) | 0) * 4;
+    rgba[off] = lutBytes[src];
+    rgba[off + 1] = lutBytes[src + 1];
+    rgba[off + 2] = lutBytes[src + 2];
+    rgba[off + 3] = 255;
+  }
+}
+
 // ===== 转换管线 =====
 
 /**
@@ -94,6 +180,12 @@ export function fitsToRGBA(
     mtfMidtone: options.mtfMidtone,
     curvePreset: options.curvePreset,
   });
+
+  if (limit >= TONE_LUT_MIN_PIXELS) {
+    const lutBytes = bakeToneColormapLut(toneScalar, bp, span, lut);
+    mapPixelsThroughToneLut(pixels, 0, limit, rgba, lutBytes, bp, span);
+    return rgba;
+  }
 
   for (let i = 0; i < limit; i++) {
     const v = toneScalar(pixels[i]);
@@ -267,17 +359,24 @@ export async function fitsToRGBAChunked(
     curvePreset: options.curvePreset,
   });
 
+  const lutBytes =
+    limit >= TONE_LUT_MIN_PIXELS ? bakeToneColormapLut(toneScalar, bp, span, lut) : null;
+
   for (let start = 0; start < limit; start += CHUNK_SIZE) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const end = Math.min(start + CHUNK_SIZE, limit);
-    for (let i = start; i < end; i++) {
-      const v = toneScalar(pixels[i]);
-      const idx = Math.round(v * lutMax) * 3;
-      const off = i * 4;
-      rgba[off] = lut[idx];
-      rgba[off + 1] = lut[idx + 1];
-      rgba[off + 2] = lut[idx + 2];
-      rgba[off + 3] = 255;
+    if (lutBytes) {
+      mapPixelsThroughToneLut(pixels, start, end, rgba, lutBytes, bp, span);
+    } else {
+      for (let i = start; i < end; i++) {
+        const v = toneScalar(pixels[i]);
+        const idx = Math.round(v * lutMax) * 3;
+        const off = i * 4;
+        rgba[off] = lut[idx];
+        rgba[off + 1] = lut[idx + 1];
+        rgba[off + 2] = lut[idx + 2];
+        rgba[off + 3] = 255;
+      }
     }
     if (start + CHUNK_SIZE < n) await yieldToMain();
   }

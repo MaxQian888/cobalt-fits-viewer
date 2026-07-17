@@ -61,6 +61,24 @@ export default function StorageSettingsScreen() {
     (j) => j.status === "success" || j.status === "failure" || j.status === "cancelled",
   ).length;
 
+  // Run the confirmed action synchronously (so callers/tests see immediate
+  // effects) while surfacing any failure — sync throw or async rejection — as an
+  // error alert instead of a silent unhandled rejection.
+  const runConfirmed = (onConfirm: () => void | Promise<void>) => {
+    const handleFailure = () => {
+      haptics.notify(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), t("common.operationFailed"));
+    };
+    try {
+      const result = onConfirm();
+      if (result && typeof (result as Promise<void>).then === "function") {
+        void (result as Promise<void>).catch(handleFailure);
+      }
+    } catch {
+      handleFailure();
+    }
+  };
+
   const runDestructiveAction = (
     title: string,
     message: string,
@@ -69,7 +87,7 @@ export default function StorageSettingsScreen() {
     haptics.notify(Haptics.NotificationFeedbackType.Warning);
 
     if (!confirmDestructiveActions) {
-      void onConfirm();
+      runConfirmed(onConfirm);
       return;
     }
 
@@ -78,7 +96,7 @@ export default function StorageSettingsScreen() {
       {
         text: t("common.confirm"),
         style: "destructive",
-        onPress: () => void onConfirm(),
+        onPress: () => runConfirmed(onConfirm),
       },
     ]);
   };
@@ -263,7 +281,20 @@ export default function StorageSettingsScreen() {
             onPress={handleEmptyTrash}
             disabled={breakdown.trashCount === 0}
           />
-          <Separator />
+          {breakdown.freeDiskBytes !== null && (
+            <>
+              <Separator />
+              <SettingsRow
+                icon="hardware-chip-outline"
+                label={t("settings.freeDiskSpace")}
+                value={formatBytes(breakdown.freeDiskBytes)}
+              />
+            </>
+          )}
+        </SettingsSection>
+
+        {/* Caches */}
+        <SettingsSection title={t("settings.caches")}>
           <SettingsRow
             icon="folder-outline"
             label={t("settings.cacheSize")}
@@ -375,17 +406,10 @@ export default function StorageSettingsScreen() {
               breakdown.runtimeDiskCacheEntries === 0
             }
           />
-          {breakdown.freeDiskBytes !== null && (
-            <>
-              <Separator />
-              <SettingsRow
-                icon="hardware-chip-outline"
-                label={t("settings.freeDiskSpace")}
-                value={formatBytes(breakdown.freeDiskBytes)}
-              />
-            </>
-          )}
-          <Separator />
+        </SettingsSection>
+
+        {/* Maintenance */}
+        <SettingsSection title={t("settings.maintenance")}>
           <SettingsRow
             icon="shield-checkmark-outline"
             label={t("settings.checkIntegrity")}

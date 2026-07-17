@@ -21,6 +21,77 @@ const RGB_PREVIEW_MAX_DIM = 512;
 const RGB_LARGE_IMAGE_THRESHOLD = 2_000_000;
 const CHUNK_SIZE = 1_000_000;
 
+// 超过该像素数时，把三通道共用的色调链烘焙为传递 LUT 后查表，
+// 替代逐像素 ×3 通道的函数调用链。量化粒度 65536，误差低于 GPU 路径
+// 已在使用的 4096 项 LUT；小图保持精确路径（黄金测试逐字节不变）。
+const TONE_LUT_MIN_PIXELS = 262_144;
+const TRANSFER_LUT_SIZE = 65_536;
+const TRANSFER_LUT_MAX = TRANSFER_LUT_SIZE - 1;
+
+interface ChannelToneParams {
+  stretchFn: (v: number) => number;
+  applyGamma: boolean;
+  invGamma: number;
+  hasOutputLevels: boolean;
+  outBlack: number;
+  outWhite: number;
+  brightness: number;
+  contrast: number;
+  mtfMidtone: number;
+  curvePreset: ViewerCurvePreset;
+}
+
+/** 烘焙单通道传递 LUT：归一化输入 j/TRANSFER_LUT_MAX → 输出字节。 */
+function bakeChannelTransferLut(tone: ChannelToneParams): Uint8Array {
+  const lut = new Uint8Array(TRANSFER_LUT_SIZE);
+  for (let j = 0; j < TRANSFER_LUT_SIZE; j++) {
+    let v = tone.stretchFn(j / TRANSFER_LUT_MAX);
+    if (tone.applyGamma) v = Math.pow(v, tone.invGamma);
+    if (tone.hasOutputLevels) v = tone.outBlack + v * (tone.outWhite - tone.outBlack);
+    v = applyViewerTone(
+      clamp01(v),
+      tone.brightness,
+      tone.contrast,
+      tone.mtfMidtone,
+      tone.curvePreset,
+    );
+    lut[j] = clampToByte(v * 255);
+  }
+  return lut;
+}
+
+/** 用传递 LUT 把三通道像素 [start, end) 映射进 rgba（NaN 与负值同精确路径钳到 0）。 */
+function mapChannelsThroughTransferLut(
+  channels: ViewerRgbChannels,
+  start: number,
+  end: number,
+  rgba: Uint8ClampedArray,
+  transferLut: Uint8Array,
+  bp: number,
+  safeSpan: number,
+): void {
+  const scale = TRANSFER_LUT_MAX / safeSpan;
+  const chR = channels.r;
+  const chG = channels.g;
+  const chB = channels.b;
+  for (let i = start; i < end; i++) {
+    const off = i * 4;
+    let fr = (chR[i] - bp) * scale;
+    if (!(fr > 0)) fr = 0;
+    else if (fr > TRANSFER_LUT_MAX) fr = TRANSFER_LUT_MAX;
+    let fg = (chG[i] - bp) * scale;
+    if (!(fg > 0)) fg = 0;
+    else if (fg > TRANSFER_LUT_MAX) fg = TRANSFER_LUT_MAX;
+    let fb = (chB[i] - bp) * scale;
+    if (!(fb > 0)) fb = 0;
+    else if (fb > TRANSFER_LUT_MAX) fb = TRANSFER_LUT_MAX;
+    rgba[off] = transferLut[(fr + 0.5) | 0];
+    rgba[off + 1] = transferLut[(fg + 0.5) | 0];
+    rgba[off + 2] = transferLut[(fb + 0.5) | 0];
+    rgba[off + 3] = 255;
+  }
+}
+
 function yieldToMain(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -267,6 +338,23 @@ export function renderTrueColorFromRgbChannels(params: {
   const mtfMidtone = params.mtfMidtone ?? 0.5;
   const curvePreset = params.curvePreset ?? "linear";
 
+  if (n >= TONE_LUT_MIN_PIXELS) {
+    const transferLut = bakeChannelTransferLut({
+      stretchFn,
+      applyGamma,
+      invGamma,
+      hasOutputLevels,
+      outBlack,
+      outWhite,
+      brightness,
+      contrast,
+      mtfMidtone,
+      curvePreset,
+    });
+    mapChannelsThroughTransferLut(params.channels, 0, n, rgba, transferLut, bp, safeSpan);
+    return rgba;
+  }
+
   for (let i = 0; i < n; i++) {
     const off = i * 4;
 
@@ -390,9 +478,30 @@ export async function renderTrueColorFromRgbChannelsChunked(
   const mtfMidtone = params.mtfMidtone ?? 0.5;
   const curvePreset = params.curvePreset ?? "linear";
 
+  const transferLut =
+    n >= TONE_LUT_MIN_PIXELS
+      ? bakeChannelTransferLut({
+          stretchFn,
+          applyGamma,
+          invGamma,
+          hasOutputLevels,
+          outBlack,
+          outWhite,
+          brightness,
+          contrast,
+          mtfMidtone,
+          curvePreset,
+        })
+      : null;
+
   for (let start = 0; start < n; start += CHUNK_SIZE) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const end = Math.min(start + CHUNK_SIZE, n);
+    if (transferLut) {
+      mapChannelsThroughTransferLut(params.channels, start, end, rgba, transferLut, bp, safeSpan);
+      if (start + CHUNK_SIZE < n) await yieldToMain();
+      continue;
+    }
     for (let i = start; i < end; i++) {
       const off = i * 4;
 

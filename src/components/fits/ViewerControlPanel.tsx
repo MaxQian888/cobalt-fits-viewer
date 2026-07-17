@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Accordion, Chip } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -129,7 +130,7 @@ interface ViewerControlPanelProps {
   showControls: boolean;
 }
 
-export function ViewerControlPanel({
+function ViewerControlPanelComponent({
   file,
   histogram,
   rgbHistogram,
@@ -431,3 +432,7 @@ export function ViewerControlPanel({
     </Accordion>
   );
 }
+
+// 面板树很重（直方图 SVG、多个 Accordion 分区）——memo 后画布平移/缩放、
+// 光标取值等与面板无关的屏幕重渲染不再级联到这里。
+export const ViewerControlPanel = memo(ViewerControlPanelComponent);

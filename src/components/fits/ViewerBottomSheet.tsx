@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, useWindowDimensions } from "react-native";
 import { BottomSheet, Button, Chip } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,7 +18,7 @@ interface ViewerBottomSheetProps extends ControlPanelProps {
 const COLLAPSED_SNAP_INDEX = 0;
 const DEFAULT_OPEN_SNAP_INDEX = 2;
 
-export function ViewerBottomSheet({
+function ViewerBottomSheetComponent({
   visible,
   onVisibleChange,
   ...controlPanelProps
@@ -126,3 +126,7 @@ export function ViewerBottomSheet({
     </BottomSheet>
   );
 }
+
+// 屏幕级重渲染（画布平移/缩放通知、光标取值）不改变面板 props ——
+// memo 拦截住整棵 BottomSheet + 控制面板子树。
+export const ViewerBottomSheet = memo(ViewerBottomSheetComponent);

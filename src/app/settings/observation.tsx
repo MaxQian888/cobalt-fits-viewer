@@ -305,7 +305,8 @@ export default function ObservationSettingsScreen() {
         <SettingsSection title={t("settings.timelineGrouping")}>
           <SettingsRow
             icon="time-outline"
-            label={t("settings.timelineGrouping")}
+            label={t("settings.timelineGroupingRow")}
+            description={t("settings.timelineGroupingDesc")}
             value={
               timelineGrouping === "day"
                 ? t("settings.groupByDay")

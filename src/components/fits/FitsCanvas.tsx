@@ -4,6 +4,7 @@
  */
 
 import {
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -169,7 +170,7 @@ interface FitsCanvasProps {
   gestureConfig?: FitsCanvasGestureConfig;
 }
 
-export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function FitsCanvas(
+const FitsCanvasBase = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function FitsCanvas(
   {
     rgbaData,
     width: imgWidth,
@@ -600,316 +601,425 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
 
   // --- Gestures ---
 
-  const panGesture = Gesture.Pan()
-    .enabled(interactionEnabled)
-    .averageTouches(true)
-    .onStart(() => {
-      cancelAnimation(translateX);
-      cancelAnimation(translateY);
-      isPanning.value = true;
-      panStartTranslateX.value = translateX.value;
-      panStartTranslateY.value = translateY.value;
-    })
-    .onChange((e) => {
-      if (isPinching.value) {
-        // Keep the virtual position in sync so pan resumes seamlessly
-        // when the pinch releases one finger.
-        panStartTranslateX.value = translateX.value;
-        panStartTranslateY.value = translateY.value;
-        return;
-      }
-      // Incremental deltas accumulated into a virtual (unclamped) position:
-      // immune to pointer-count changes (2 fingers -> 1) that shift the
-      // averaged touch position, unlike start-position + total-translation.
-      panStartTranslateX.value += e.changeX;
-      panStartTranslateY.value += e.changeY;
-      const rawX = panStartTranslateX.value;
-      const rawY = panStartTranslateY.value;
-      const cw = canvasWidth.value;
-      const ch = canvasHeight.value;
-      // Apply rubber band effect at boundaries
-      const rb = applyRubberBandTranslation(
-        rawX,
-        rawY,
-        scale.value,
-        imgWidth,
-        imgHeight,
-        cw,
-        ch,
-        panRubberBandFactor,
-      );
-      translateX.value = rb.x;
-      translateY.value = rb.y;
-    })
-    .onEnd((e) => {
-      if (isPinching.value) {
-        isPanning.value = false;
-        return;
-      }
+  // 手势对象全部 useMemo：GPU 路径下滑块拖动每 tick 换一次 LUT prop 触发
+  // 重渲染，逐次重建 6 个手势并让 GestureDetector 重新 attach 是纯浪费。
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(interactionEnabled)
+        .averageTouches(true)
+        .onStart(() => {
+          cancelAnimation(translateX);
+          cancelAnimation(translateY);
+          isPanning.value = true;
+          panStartTranslateX.value = translateX.value;
+          panStartTranslateY.value = translateY.value;
+        })
+        .onChange((e) => {
+          if (isPinching.value) {
+            // Keep the virtual position in sync so pan resumes seamlessly
+            // when the pinch releases one finger.
+            panStartTranslateX.value = translateX.value;
+            panStartTranslateY.value = translateY.value;
+            return;
+          }
+          // Incremental deltas accumulated into a virtual (unclamped) position:
+          // immune to pointer-count changes (2 fingers -> 1) that shift the
+          // averaged touch position, unlike start-position + total-translation.
+          panStartTranslateX.value += e.changeX;
+          panStartTranslateY.value += e.changeY;
+          const rawX = panStartTranslateX.value;
+          const rawY = panStartTranslateY.value;
+          const cw = canvasWidth.value;
+          const ch = canvasHeight.value;
+          // Apply rubber band effect at boundaries
+          const rb = applyRubberBandTranslation(
+            rawX,
+            rawY,
+            scale.value,
+            imgWidth,
+            imgHeight,
+            cw,
+            ch,
+            panRubberBandFactor,
+          );
+          translateX.value = rb.x;
+          translateY.value = rb.y;
+        })
+        .onEnd((e) => {
+          if (isPinching.value) {
+            isPanning.value = false;
+            return;
+          }
 
-      // Detect horizontal swipe for file navigation when not zoomed in
-      const SWIPE_VELOCITY_THRESHOLD = 800;
-      if (
-        scale.value <= 1.05 &&
-        Math.abs(e.velocityX) > SWIPE_VELOCITY_THRESHOLD &&
-        Math.abs(e.velocityX) > Math.abs(e.velocityY) * 2
-      ) {
-        if (e.velocityX > 0 && onSwipeRight) {
+          // Detect horizontal swipe for file navigation when not zoomed in
+          const SWIPE_VELOCITY_THRESHOLD = 800;
+          if (
+            scale.value <= 1.05 &&
+            Math.abs(e.velocityX) > SWIPE_VELOCITY_THRESHOLD &&
+            Math.abs(e.velocityX) > Math.abs(e.velocityY) * 2
+          ) {
+            if (e.velocityX > 0 && onSwipeRight) {
+              isPanning.value = false;
+              runOnJS(onSwipeRight)();
+              return;
+            }
+            if (e.velocityX < 0 && onSwipeLeft) {
+              isPanning.value = false;
+              runOnJS(onSwipeLeft)();
+              return;
+            }
+          }
+
+          const cw = canvasWidth.value;
+          const ch = canvasHeight.value;
+          // Scale may still be spring-settling after an over-zoomed pinch;
+          // clamp so the bounds match where it will land.
+          const settledScale = clampScale(scale.value, propMinScale, propMaxScale);
+          const { minX, maxX, minY, maxY } = computeTranslationRange(
+            settledScale,
+            imgWidth,
+            imgHeight,
+            cw,
+            ch,
+          );
+
+          // Out of bounds (rubber banded): spring straight back — starting a
+          // decay from outside its clamp range misbehaves. Inside bounds:
+          // momentum decay clamped to the pannable range.
+          if (translateX.value < minX || translateX.value > maxX) {
+            translateX.value = withSpring(Math.max(minX, Math.min(maxX, translateX.value)), {
+              ...SPRING_CONFIG,
+              velocity: e.velocityX,
+            });
+          } else {
+            translateX.value = withDecay({ velocity: e.velocityX, clamp: [minX, maxX] });
+          }
+          if (translateY.value < minY || translateY.value > maxY) {
+            translateY.value = withSpring(Math.max(minY, Math.min(maxY, translateY.value)), {
+              ...SPRING_CONFIG,
+              velocity: e.velocityY,
+            });
+          } else {
+            translateY.value = withDecay({ velocity: e.velocityY, clamp: [minY, maxY] });
+          }
           isPanning.value = false;
-          runOnJS(onSwipeRight)();
-          return;
-        }
-        if (e.velocityX < 0 && onSwipeLeft) {
+        })
+        .onFinalize(() => {
           isPanning.value = false;
-          runOnJS(onSwipeLeft)();
-          return;
-        }
-      }
+        })
+        .minPointers(1)
+        .maxPointers(2),
+    [
+      interactionEnabled,
+      imgWidth,
+      imgHeight,
+      panRubberBandFactor,
+      onSwipeLeft,
+      onSwipeRight,
+      propMinScale,
+      propMaxScale,
+      canvasWidth,
+      canvasHeight,
+      scale,
+      translateX,
+      translateY,
+      isPanning,
+      isPinching,
+      panStartTranslateX,
+      panStartTranslateY,
+    ],
+  );
 
-      const cw = canvasWidth.value;
-      const ch = canvasHeight.value;
-      // Scale may still be spring-settling after an over-zoomed pinch;
-      // clamp so the bounds match where it will land.
-      const settledScale = clampScale(scale.value, propMinScale, propMaxScale);
-      const { minX, maxX, minY, maxY } = computeTranslationRange(
-        settledScale,
-        imgWidth,
-        imgHeight,
-        cw,
-        ch,
-      );
+  const pinchGesture = useMemo(
+    () =>
+      Gesture.Pinch()
+        .enabled(interactionEnabled)
+        .onStart((e) => {
+          cancelAnimation(scale);
+          cancelAnimation(translateX);
+          cancelAnimation(translateY);
+          isPinching.value = true;
+          pinchStartScale.value = scale.value;
+          pinchStartTranslateX.value = translateX.value;
+          pinchStartTranslateY.value = translateY.value;
+          pinchStartFocalX.value = e.focalX;
+          pinchStartFocalY.value = e.focalY;
+        })
+        .onUpdate((e) => {
+          // Allow slight over-zoom with rubber band feel, hard clamp at extremes
+          const rawScale = pinchStartScale.value * Math.pow(e.scale, pinchSensitivity);
+          const overzoomMin = propMinScale / pinchOverzoomFactor;
+          const overzoomMax = propMaxScale * pinchOverzoomFactor;
+          const targetScale = clampScale(rawScale, overzoomMin, overzoomMax);
 
-      // Out of bounds (rubber banded): spring straight back — starting a
-      // decay from outside its clamp range misbehaves. Inside bounds:
-      // momentum decay clamped to the pannable range.
-      if (translateX.value < minX || translateX.value > maxX) {
-        translateX.value = withSpring(Math.max(minX, Math.min(maxX, translateX.value)), {
-          ...SPRING_CONFIG,
-          velocity: e.velocityX,
-        });
-      } else {
-        translateX.value = withDecay({ velocity: e.velocityX, clamp: [minX, maxX] });
-      }
-      if (translateY.value < minY || translateY.value > maxY) {
-        translateY.value = withSpring(Math.max(minY, Math.min(maxY, translateY.value)), {
-          ...SPRING_CONFIG,
-          velocity: e.velocityY,
-        });
-      } else {
-        translateY.value = withDecay({ velocity: e.velocityY, clamp: [minY, maxY] });
-      }
-      isPanning.value = false;
-    })
-    .onFinalize(() => {
-      isPanning.value = false;
-    })
-    .minPointers(1)
-    .maxPointers(2);
+          const rawTranslate = computePinchTranslationFromStart(
+            pinchStartFocalX.value,
+            pinchStartFocalY.value,
+            e.focalX,
+            e.focalY,
+            pinchStartScale.value,
+            targetScale,
+            pinchStartTranslateX.value,
+            pinchStartTranslateY.value,
+          );
+          const cw = canvasWidth.value;
+          const ch = canvasHeight.value;
+          const rb = applyRubberBandTranslation(
+            rawTranslate.x,
+            rawTranslate.y,
+            targetScale,
+            imgWidth,
+            imgHeight,
+            cw,
+            ch,
+            panRubberBandFactor,
+          );
 
-  const pinchGesture = Gesture.Pinch()
-    .enabled(interactionEnabled)
-    .onStart((e) => {
-      cancelAnimation(scale);
-      cancelAnimation(translateX);
-      cancelAnimation(translateY);
-      isPinching.value = true;
-      pinchStartScale.value = scale.value;
-      pinchStartTranslateX.value = translateX.value;
-      pinchStartTranslateY.value = translateY.value;
-      pinchStartFocalX.value = e.focalX;
-      pinchStartFocalY.value = e.focalY;
-    })
-    .onUpdate((e) => {
-      // Allow slight over-zoom with rubber band feel, hard clamp at extremes
-      const rawScale = pinchStartScale.value * Math.pow(e.scale, pinchSensitivity);
-      const overzoomMin = propMinScale / pinchOverzoomFactor;
-      const overzoomMax = propMaxScale * pinchOverzoomFactor;
-      const targetScale = clampScale(rawScale, overzoomMin, overzoomMax);
+          scale.value = targetScale;
+          translateX.value = rb.x;
+          translateY.value = rb.y;
+        })
+        .onEnd(() => {
+          // Snap scale back to valid range with spring
+          const clampedScale = clampScale(scale.value, propMinScale, propMaxScale);
+          if (Math.abs(scale.value - clampedScale) > 0.01) {
+            scale.value = withSpring(clampedScale, SPRING_CONFIG);
+          }
 
-      const rawTranslate = computePinchTranslationFromStart(
-        pinchStartFocalX.value,
-        pinchStartFocalY.value,
-        e.focalX,
-        e.focalY,
-        pinchStartScale.value,
-        targetScale,
-        pinchStartTranslateX.value,
-        pinchStartTranslateY.value,
-      );
-      const cw = canvasWidth.value;
-      const ch = canvasHeight.value;
-      const rb = applyRubberBandTranslation(
-        rawTranslate.x,
-        rawTranslate.y,
-        targetScale,
-        imgWidth,
-        imgHeight,
-        cw,
-        ch,
-        panRubberBandFactor,
-      );
+          // Snap translation back to valid bounds
+          const cw = canvasWidth.value;
+          const ch = canvasHeight.value;
+          const clamped = clampTranslation(
+            translateX.value,
+            translateY.value,
+            clampedScale,
+            imgWidth,
+            imgHeight,
+            cw,
+            ch,
+          );
+          if (isPanning.value) {
+            // Fingers still down: let the pan gesture keep control of
+            // translation; it snaps back on its own release.
+            panStartTranslateX.value = translateX.value;
+            panStartTranslateY.value = translateY.value;
+          } else {
+            translateX.value = withSpring(clamped.x, SPRING_CONFIG);
+            translateY.value = withSpring(clamped.y, SPRING_CONFIG);
+            panStartTranslateX.value = clamped.x;
+            panStartTranslateY.value = clamped.y;
+          }
+          pinchStartScale.value = clampedScale;
+          pinchStartTranslateX.value = clamped.x;
+          pinchStartTranslateY.value = clamped.y;
+          pinchStartFocalX.value = canvasWidth.value / 2;
+          pinchStartFocalY.value = canvasHeight.value / 2;
+          isPinching.value = false;
+        })
+        .onFinalize(() => {
+          panStartTranslateX.value = translateX.value;
+          panStartTranslateY.value = translateY.value;
+          pinchStartTranslateX.value = translateX.value;
+          pinchStartTranslateY.value = translateY.value;
+          isPinching.value = false;
+        }),
+    [
+      interactionEnabled,
+      imgWidth,
+      imgHeight,
+      pinchSensitivity,
+      pinchOverzoomFactor,
+      panRubberBandFactor,
+      propMinScale,
+      propMaxScale,
+      canvasWidth,
+      canvasHeight,
+      scale,
+      translateX,
+      translateY,
+      isPanning,
+      isPinching,
+      panStartTranslateX,
+      panStartTranslateY,
+      pinchStartScale,
+      pinchStartTranslateX,
+      pinchStartTranslateY,
+      pinchStartFocalX,
+      pinchStartFocalY,
+    ],
+  );
 
-      scale.value = targetScale;
-      translateX.value = rb.x;
-      translateY.value = rb.y;
-    })
-    .onEnd(() => {
-      // Snap scale back to valid range with spring
-      const clampedScale = clampScale(scale.value, propMinScale, propMaxScale);
-      if (Math.abs(scale.value - clampedScale) > 0.01) {
-        scale.value = withSpring(clampedScale, SPRING_CONFIG);
-      }
+  const doubleTapGesture = useMemo(
+    () =>
+      Gesture.Tap()
+        .enabled(interactionEnabled)
+        .numberOfTaps(2)
+        .maxDistance(18)
+        .onEnd((e) => {
+          cancelAnimation(scale);
+          cancelAnimation(translateX);
+          cancelAnimation(translateY);
+          const cw = canvasWidth.value;
+          const ch = canvasHeight.value;
+          if (scale.value > 1.1) {
+            // Reset to fit
+            scale.value = withTiming(1, { duration: 250 });
+            translateX.value = withTiming(0, { duration: 250 });
+            translateY.value = withTiming(0, { duration: 250 });
+            panStartTranslateX.value = 0;
+            panStartTranslateY.value = 0;
+            pinchStartScale.value = 1;
+            pinchStartTranslateX.value = 0;
+            pinchStartTranslateY.value = 0;
+          } else {
+            // Zoom to DOUBLE_TAP_SCALE at tap point, clamped to bounds
+            const targetScale = clampScale(propDoubleTapScale, propMinScale, propMaxScale);
+            const rawTranslate = zoomAroundPoint(
+              e.x,
+              e.y,
+              scale.value,
+              targetScale,
+              translateX.value,
+              translateY.value,
+            );
+            const clamped = clampTranslation(
+              rawTranslate.x,
+              rawTranslate.y,
+              targetScale,
+              imgWidth,
+              imgHeight,
+              cw,
+              ch,
+            );
+            scale.value = withTiming(targetScale, { duration: 250 });
+            translateX.value = withTiming(clamped.x, { duration: 250 });
+            translateY.value = withTiming(clamped.y, { duration: 250 });
+            panStartTranslateX.value = clamped.x;
+            panStartTranslateY.value = clamped.y;
+            pinchStartScale.value = targetScale;
+            pinchStartTranslateX.value = clamped.x;
+            pinchStartTranslateY.value = clamped.y;
+          }
+        }),
+    [
+      interactionEnabled,
+      imgWidth,
+      imgHeight,
+      propDoubleTapScale,
+      propMinScale,
+      propMaxScale,
+      canvasWidth,
+      canvasHeight,
+      scale,
+      translateX,
+      translateY,
+      panStartTranslateX,
+      panStartTranslateY,
+      pinchStartScale,
+      pinchStartTranslateX,
+      pinchStartTranslateY,
+    ],
+  );
 
-      // Snap translation back to valid bounds
-      const cw = canvasWidth.value;
-      const ch = canvasHeight.value;
-      const clamped = clampTranslation(
-        translateX.value,
-        translateY.value,
-        clampedScale,
-        imgWidth,
-        imgHeight,
-        cw,
-        ch,
-      );
-      if (isPanning.value) {
-        // Fingers still down: let the pan gesture keep control of
-        // translation; it snaps back on its own release.
-        panStartTranslateX.value = translateX.value;
-        panStartTranslateY.value = translateY.value;
-      } else {
-        translateX.value = withSpring(clamped.x, SPRING_CONFIG);
-        translateY.value = withSpring(clamped.y, SPRING_CONFIG);
-        panStartTranslateX.value = clamped.x;
-        panStartTranslateY.value = clamped.y;
-      }
-      pinchStartScale.value = clampedScale;
-      pinchStartTranslateX.value = clamped.x;
-      pinchStartTranslateY.value = clamped.y;
-      pinchStartFocalX.value = canvasWidth.value / 2;
-      pinchStartFocalY.value = canvasHeight.value / 2;
-      isPinching.value = false;
-    })
-    .onFinalize(() => {
-      panStartTranslateX.value = translateX.value;
-      panStartTranslateY.value = translateY.value;
-      pinchStartTranslateX.value = translateX.value;
-      pinchStartTranslateY.value = translateY.value;
-      isPinching.value = false;
-    });
+  const singleTapGesture = useMemo(
+    () =>
+      Gesture.Tap()
+        .enabled(interactionEnabled)
+        .numberOfTaps(1)
+        .maxDistance(10)
+        .onEnd((e) => {
+          if (!onPixelTap || imgWidth <= 0 || imgHeight <= 0) return;
+          const t = {
+            scale: scale.value,
+            translateX: translateX.value,
+            translateY: translateY.value,
+            canvasWidth: canvasWidth.value,
+            canvasHeight: canvasHeight.value,
+          };
+          const pixel = screenToSourcePixel(
+            e.x,
+            e.y,
+            t,
+            imgWidth,
+            imgHeight,
+            sourceWidth ?? imgWidth,
+            sourceHeight ?? imgHeight,
+          );
+          if (pixel) runOnJS(onPixelTap)(pixel.x, pixel.y);
+        }),
+    [
+      interactionEnabled,
+      onPixelTap,
+      imgWidth,
+      imgHeight,
+      sourceWidth,
+      sourceHeight,
+      canvasWidth,
+      canvasHeight,
+      scale,
+      translateX,
+      translateY,
+    ],
+  );
 
-  const doubleTapGesture = Gesture.Tap()
-    .enabled(interactionEnabled)
-    .numberOfTaps(2)
-    .maxDistance(18)
-    .onEnd((e) => {
-      cancelAnimation(scale);
-      cancelAnimation(translateX);
-      cancelAnimation(translateY);
-      const cw = canvasWidth.value;
-      const ch = canvasHeight.value;
-      if (scale.value > 1.1) {
-        // Reset to fit
-        scale.value = withTiming(1, { duration: 250 });
-        translateX.value = withTiming(0, { duration: 250 });
-        translateY.value = withTiming(0, { duration: 250 });
-        panStartTranslateX.value = 0;
-        panStartTranslateY.value = 0;
-        pinchStartScale.value = 1;
-        pinchStartTranslateX.value = 0;
-        pinchStartTranslateY.value = 0;
-      } else {
-        // Zoom to DOUBLE_TAP_SCALE at tap point, clamped to bounds
-        const targetScale = clampScale(propDoubleTapScale, propMinScale, propMaxScale);
-        const rawTranslate = zoomAroundPoint(
-          e.x,
-          e.y,
-          scale.value,
-          targetScale,
-          translateX.value,
-          translateY.value,
-        );
-        const clamped = clampTranslation(
-          rawTranslate.x,
-          rawTranslate.y,
-          targetScale,
-          imgWidth,
-          imgHeight,
-          cw,
-          ch,
-        );
-        scale.value = withTiming(targetScale, { duration: 250 });
-        translateX.value = withTiming(clamped.x, { duration: 250 });
-        translateY.value = withTiming(clamped.y, { duration: 250 });
-        panStartTranslateX.value = clamped.x;
-        panStartTranslateY.value = clamped.y;
-        pinchStartScale.value = targetScale;
-        pinchStartTranslateX.value = clamped.x;
-        pinchStartTranslateY.value = clamped.y;
-      }
-    });
+  const longPressGesture = useMemo(
+    () =>
+      Gesture.LongPress()
+        .enabled(interactionEnabled)
+        .minDuration(500)
+        .maxDistance(12)
+        .onEnd((e, success) => {
+          if (!success) return;
 
-  const singleTapGesture = Gesture.Tap()
-    .enabled(interactionEnabled)
-    .numberOfTaps(1)
-    .maxDistance(10)
-    .onEnd((e) => {
-      if (!onPixelTap || imgWidth <= 0 || imgHeight <= 0) return;
-      const t = {
-        scale: scale.value,
-        translateX: translateX.value,
-        translateY: translateY.value,
-        canvasWidth: canvasWidth.value,
-        canvasHeight: canvasHeight.value,
-      };
-      const pixel = screenToSourcePixel(
-        e.x,
-        e.y,
-        t,
-        imgWidth,
-        imgHeight,
-        sourceWidth ?? imgWidth,
-        sourceHeight ?? imgHeight,
-      );
-      if (pixel) runOnJS(onPixelTap)(pixel.x, pixel.y);
-    });
+          if (onPixelLongPress && imgWidth > 0 && imgHeight > 0) {
+            const t = {
+              scale: scale.value,
+              translateX: translateX.value,
+              translateY: translateY.value,
+              canvasWidth: canvasWidth.value,
+              canvasHeight: canvasHeight.value,
+            };
+            const pixel = screenToSourcePixel(
+              e.x,
+              e.y,
+              t,
+              imgWidth,
+              imgHeight,
+              sourceWidth ?? imgWidth,
+              sourceHeight ?? imgHeight,
+            );
+            if (pixel) runOnJS(onPixelLongPress)(pixel.x, pixel.y);
+          }
 
-  const longPressGesture = Gesture.LongPress()
-    .enabled(interactionEnabled)
-    .minDuration(500)
-    .maxDistance(12)
-    .onEnd((e, success) => {
-      if (!success) return;
+          if (onLongPress) {
+            runOnJS(onLongPress)();
+          }
+        }),
+    [
+      interactionEnabled,
+      onPixelLongPress,
+      onLongPress,
+      imgWidth,
+      imgHeight,
+      sourceWidth,
+      sourceHeight,
+      canvasWidth,
+      canvasHeight,
+      scale,
+      translateX,
+      translateY,
+    ],
+  );
 
-      if (onPixelLongPress && imgWidth > 0 && imgHeight > 0) {
-        const t = {
-          scale: scale.value,
-          translateX: translateX.value,
-          translateY: translateY.value,
-          canvasWidth: canvasWidth.value,
-          canvasHeight: canvasHeight.value,
-        };
-        const pixel = screenToSourcePixel(
-          e.x,
-          e.y,
-          t,
-          imgWidth,
-          imgHeight,
-          sourceWidth ?? imgWidth,
-          sourceHeight ?? imgHeight,
-        );
-        if (pixel) runOnJS(onPixelLongPress)(pixel.x, pixel.y);
-      }
-
-      if (onLongPress) {
-        runOnJS(onLongPress)();
-      }
-    });
-
-  const composedGesture = Gesture.Simultaneous(
-    panGesture,
-    pinchGesture,
-    Gesture.Exclusive(doubleTapGesture, singleTapGesture, longPressGesture),
+  const composedGesture = useMemo(
+    () =>
+      Gesture.Simultaneous(
+        panGesture,
+        pinchGesture,
+        Gesture.Exclusive(doubleTapGesture, singleTapGesture, longPressGesture),
+      ),
+    [panGesture, pinchGesture, doubleTapGesture, singleTapGesture, longPressGesture],
   );
 
   // --- Skia Transform ---
@@ -1052,3 +1162,7 @@ export const FitsCanvas = forwardRef<FitsCanvasHandle, FitsCanvasProps>(function
     </View>
   );
 });
+
+// memo：GPU 路径下滑块拖动只换 LUT 纹理 prop，平移/缩放期间 props 完全不变 ——
+// 屏幕级重渲染（transform 通知、光标移动等）不再级联到画布与手势树。
+export const FitsCanvas = memo(FitsCanvasBase);

@@ -35,9 +35,9 @@ import type {
   ViewerRgbChannels,
 } from "../../lib/viewer/renderMode";
 import {
+  downsampleRgbChannels,
   renderTrueColorFromRgbChannels,
   renderTrueColorFromRgbChannelsChunked,
-  renderTrueColorPreviewFromRgbChannels,
   rgbChannelsToLuminance,
   shouldUseChunkedRgbRender,
 } from "../../lib/viewer/rendering";
@@ -208,6 +208,62 @@ export function useImageProcessing(): UseImageProcessingReturn {
     height: number;
     pixels: Float32Array;
   } | null>(null);
+  // 预览降采样缓存：滑块每次防抖落定都会重渲染预览，而降采样输入
+  // （像素数组身份 + 尺寸）在参数变化间不变 —— 全图 box filter 是 O(n)
+  // 主线程开销，必须只做一次。
+  const previewPixelsCacheRef = useRef<{
+    source: Float32Array;
+    width: number;
+    height: number;
+    maxDim: number;
+    result: { pixels: Float32Array; width: number; height: number };
+  } | null>(null);
+  const previewChannelsCacheRef = useRef<{
+    source: ViewerRgbChannels;
+    width: number;
+    height: number;
+    maxDim: number;
+    result: { channels: ViewerRgbChannels; width: number; height: number };
+  } | null>(null);
+
+  const getPreviewPixels = useCallback(
+    (pixels: Float32Array, width: number, height: number, maxDim: number) => {
+      const cached = previewPixelsCacheRef.current;
+      if (
+        cached &&
+        cached.source === pixels &&
+        cached.width === width &&
+        cached.height === height &&
+        cached.maxDim === maxDim
+      ) {
+        return cached.result;
+      }
+      const result = downsamplePixels(pixels, width, height, maxDim);
+      previewPixelsCacheRef.current = { source: pixels, width, height, maxDim, result };
+      return result;
+    },
+    [],
+  );
+
+  const getPreviewChannels = useCallback(
+    (channels: ViewerRgbChannels, width: number, height: number, maxDim: number) => {
+      const cached = previewChannelsCacheRef.current;
+      if (
+        cached &&
+        cached.source === channels &&
+        cached.width === width &&
+        cached.height === height &&
+        cached.maxDim === maxDim
+      ) {
+        return cached.result;
+      }
+      const down = downsampleRgbChannels(channels, width, height, maxDim);
+      const result = { channels: down.channels, width: down.width, height: down.height };
+      previewChannelsCacheRef.current = { source: channels, width, height, maxDim, result };
+      return result;
+    },
+    [],
+  );
 
   const resolveLuminancePixels = useCallback(
     (input: {
@@ -478,7 +534,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
       setProcessingError(null);
 
       try {
-        const preview = downsamplePixels(pixels, width, height, PREVIEW_MAX_DIM);
+        const preview = getPreviewPixels(pixels, width, height, PREVIEW_MAX_DIM);
         const previewRgba = fitsToRGBA(preview.pixels, preview.width, preview.height, opts);
         setRgbaData(previewRgba);
         setDisplayWidth(preview.width);
@@ -507,7 +563,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
           setIsProcessing(false);
         });
     },
-    [],
+    [getPreviewPixels],
   );
 
   const processImageSource = useCallback(
@@ -763,10 +819,11 @@ export function useImageProcessing(): UseImageProcessingReturn {
       setProcessingError(null);
 
       try {
-        const preview = renderTrueColorPreviewFromRgbChannels({
-          channels,
-          width: params.width,
-          height: params.height,
+        const down = getPreviewChannels(channels, params.width, params.height, PREVIEW_MAX_DIM);
+        const previewRgba = renderTrueColorFromRgbChannels({
+          channels: down.channels,
+          width: down.width,
+          height: down.height,
           sourceType: params.sourceType,
           stretch: params.stretch,
           stretchParams: params.stretchParams,
@@ -780,9 +837,9 @@ export function useImageProcessing(): UseImageProcessingReturn {
           mtfMidtone: params.mtfMidtone,
           curvePreset: params.curvePreset,
         });
-        setRgbaData(preview.rgbaData);
-        setDisplayWidth(preview.width);
-        setDisplayHeight(preview.height);
+        setRgbaData(previewRgba);
+        setDisplayWidth(down.width);
+        setDisplayHeight(down.height);
       } catch {
         // continue with full render
       }
@@ -826,7 +883,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
           setIsProcessing(false);
         });
     },
-    [processImagePreview, processImageSource, resolveLuminancePixels],
+    [getPreviewChannels, processImagePreview, processImageSource, resolveLuminancePixels],
   );
 
   const processImagePreviewOnlySource = useCallback(
@@ -859,10 +916,16 @@ export function useImageProcessing(): UseImageProcessingReturn {
 
       try {
         if (params.renderMode === "true-color" && params.rgbChannels) {
-          const preview = renderTrueColorPreviewFromRgbChannels({
-            channels: params.rgbChannels,
-            width: params.width,
-            height: params.height,
+          const down = getPreviewChannels(
+            params.rgbChannels,
+            params.width,
+            params.height,
+            PREVIEW_MAX_DIM,
+          );
+          const previewRgba = renderTrueColorFromRgbChannels({
+            channels: down.channels,
+            width: down.width,
+            height: down.height,
             sourceType: params.sourceType,
             stretch: params.stretch,
             stretchParams: params.stretchParams,
@@ -876,9 +939,9 @@ export function useImageProcessing(): UseImageProcessingReturn {
             mtfMidtone: params.mtfMidtone,
             curvePreset: params.curvePreset,
           });
-          setRgbaData(preview.rgbaData);
-          setDisplayWidth(preview.width);
-          setDisplayHeight(preview.height);
+          setRgbaData(previewRgba);
+          setDisplayWidth(down.width);
+          setDisplayHeight(down.height);
           return;
         }
 
@@ -891,7 +954,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
         });
         if (!pixels) return;
 
-        const down = downsamplePixels(pixels, params.width, params.height, PREVIEW_MAX_DIM);
+        const down = getPreviewPixels(pixels, params.width, params.height, PREVIEW_MAX_DIM);
         const rgba = fitsToRGBA(down.pixels, down.width, down.height, {
           stretch: params.stretch,
           stretchParams: params.stretchParams,
@@ -913,7 +976,7 @@ export function useImageProcessing(): UseImageProcessingReturn {
         setProcessingError(e instanceof Error ? e.message : "Image processing failed");
       }
     },
-    [resolveLuminancePixels],
+    [getPreviewChannels, getPreviewPixels, resolveLuminancePixels],
   );
 
   const getHistogram = useCallback((pixels: Float32Array, bins: number = 256) => {
@@ -1000,6 +1063,8 @@ export function useImageProcessing(): UseImageProcessingReturn {
     setProcessingError(null);
     extentCacheRef.current = null;
     luminanceCacheRef.current = null;
+    previewPixelsCacheRef.current = null;
+    previewChannelsCacheRef.current = null;
   }, []);
 
   return {

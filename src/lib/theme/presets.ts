@@ -58,19 +58,19 @@ export const ACCENT_PRESETS = {
     label: { en: "Blue", zh: "蓝色" },
     light: { "--accent": "#0485F7", "--accent-foreground": "#FCFCFC" },
     dark: { "--accent": "#0485F7", "--accent-foreground": "#FCFCFC" },
-    swatch: "#4F6BED",
+    swatch: "#0485F7",
   },
   purple: {
     label: { en: "Purple", zh: "紫色" },
     light: { "--accent": "#7A49E1", "--accent-foreground": "#FCFCFC" },
     dark: { "--accent": "#8858F1", "--accent-foreground": "#FCFCFC" },
-    swatch: "#8B5CF6",
+    swatch: "#7A49E1",
   },
   green: {
     label: { en: "Green", zh: "绿色" },
     light: { "--accent": "#00AD5E", "--accent-foreground": "#FCFCFC" },
     dark: { "--accent": "#00BA6A", "--accent-foreground": "#FCFCFC" },
-    swatch: "#22C55E",
+    swatch: "#00AD5E",
   },
   orange: {
     label: { en: "Orange", zh: "橙色" },
@@ -82,13 +82,13 @@ export const ACCENT_PRESETS = {
       "--accent": "#FC8A28",
       "--accent-foreground": "#18181B",
     },
-    swatch: "#F97316",
+    swatch: "#F97300",
   },
   red: {
     label: { en: "Red", zh: "红色" },
     light: { "--accent": "#F90B3C", "--accent-foreground": "#FCFCFC" },
     dark: { "--accent": "#E42834", "--accent-foreground": "#FCFCFC" },
-    swatch: "#EF4444",
+    swatch: "#F90B3C",
   },
   cyan: {
     label: { en: "Cyan", zh: "青色" },
@@ -100,13 +100,13 @@ export const ACCENT_PRESETS = {
       "--accent": "#00BCD3",
       "--accent-foreground": "#18181B",
     },
-    swatch: "#06B6D4",
+    swatch: "#00AFC6",
   },
   pink: {
     label: { en: "Pink", zh: "粉色" },
     light: { "--accent": "#E3379D", "--accent-foreground": "#FCFCFC" },
     dark: { "--accent": "#EB52A8", "--accent-foreground": "#FCFCFC" },
-    swatch: "#EC4899",
+    swatch: "#E3379D",
   },
   amber: {
     label: { en: "Amber", zh: "琥珀" },
@@ -118,7 +118,7 @@ export const ACCENT_PRESETS = {
       "--accent": "#FAB646",
       "--accent-foreground": "#18181B",
     },
-    swatch: "#F59E0B",
+    swatch: "#F7A900",
   },
 } as const;
 
@@ -137,13 +137,13 @@ export interface StylePresetDef {
 export const STYLE_PRESETS: Record<string, StylePresetDef> = {
   default: {
     label: { en: "Default", zh: "默认" },
-    swatch: "#4F6BED",
+    swatch: "#6A3DFF",
     light: {},
     dark: {},
   },
   ocean: {
     label: { en: "Ocean", zh: "海洋" },
-    swatch: "#0EA5E9",
+    swatch: "#009EE8",
     light: {
       "--accent": "#009EE8",
       "--accent-foreground": "#FCFCFC",
@@ -159,7 +159,7 @@ export const STYLE_PRESETS: Record<string, StylePresetDef> = {
   },
   forest: {
     label: { en: "Forest", zh: "森林" },
-    swatch: "#16A34A",
+    swatch: "#00AD5E",
     light: {
       "--accent": "#00AD5E",
       "--accent-foreground": "#FCFCFC",
@@ -175,7 +175,7 @@ export const STYLE_PRESETS: Record<string, StylePresetDef> = {
   },
   sunset: {
     label: { en: "Sunset", zh: "日落" },
-    swatch: "#F97316",
+    swatch: "#F97300",
     light: {
       "--accent": "#F97300",
       "--accent-foreground": "#18181B",
@@ -771,6 +771,14 @@ function expandToTailwindColorVars(vars: ThemeVariableMap): ThemeVariableMap {
     ["--accent-foreground", "--color-accent-foreground"],
     ["--default", "--color-default"],
     ["--default-foreground", "--color-default-foreground"],
+    // secondary/info are custom-theme-only advanced tokens (never in the base
+    // theme), so these only fire in custom mode when the user sets them. Without
+    // them the custom "Secondary"/"Info" editors are no-ops even though
+    // `bg-secondary` is used by the backup screens.
+    ["--secondary", "--color-secondary"],
+    ["--secondary-foreground", "--color-secondary-foreground"],
+    ["--info", "--color-info"],
+    ["--info-foreground", "--color-info-foreground"],
     ["--success", "--color-success"],
     ["--success-foreground", "--color-success-foreground"],
     ["--warning", "--color-warning"],

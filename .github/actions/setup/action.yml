@@ -1,0 +1,19 @@
+name: Setup Node & pnpm
+description: Install pnpm and Node.js (with a warm pnpm store cache) and install project dependencies.
+
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+
+    - name: Install Node.js
+      uses: actions/setup-node@v4
+      with:
+        # react-native 0.83 requires Node >= 20.19.4; 20 resolves to the latest 20.x.
+        node-version: 20
+        cache: pnpm
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

@@ -3,50 +3,73 @@ name: CI
 on:
   push:
     branches: [master]
+    # Docs-only changes don't affect the app build/tests — skip the pipeline.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "mkdocs.yml"
+      - ".github/ISSUE_TEMPLATE/**"
   pull_request:
     branches: [master]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "mkdocs.yml"
+      - ".github/ISSUE_TEMPLATE/**"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded PR runs, but let every master commit finish validating.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
-  typecheck:
-    name: Type Check
+  # Pure-Node structural checks — no dependency install needed.
+  parity:
+    name: Route Parity
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Route ↔ test-file parity
+        run: node scripts/test-app-parity.mjs
+
+      - name: Route ↔ Maestro flow parity
+        run: node scripts/e2e-route-parity.mjs
+
+  # Commit-message convention — validated once per PR against its commit range.
+  commitlint:
+    name: Commit Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Lint PR commits
+        uses: wagoid/commitlint-github-action@v6
+
+  quality:
+    name: Type Check, Lint & Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
 
       - name: Type check
         run: pnpm typecheck
-
-  lint:
-    name: Lint & Format
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
 
       - name: ESLint
         run: pnpm lint
@@ -57,40 +80,51 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
 
       - name: Run tests
-        run: pnpm jest --ci --coverage
+        run: pnpm jest --ci
+
+  coverage:
+    name: Coverage Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - name: Gallery coverage gate
+        run: pnpm test:gallery:coverage
+
+      - name: Settings coverage gate
+        run: pnpm test:settings:coverage
+
+      - name: Targets coverage gate
+        run: pnpm test:targets:coverage
+
+      - name: Observation-history coverage gate
+        run: pnpm test:observation-history:coverage
+
+      - name: Files coverage gate
+        run: pnpm test:files:coverage
+
+      - name: Observation-plan coverage gate
+        run: pnpm test:observation-plan:coverage
 
   build:
     name: Build (Web)
     runs-on: ubuntu-latest
-    needs: [typecheck, lint, test]
-
+    timeout-minutes: 20
+    needs: [parity, quality, test, coverage]
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
 
       - name: Export web
         run: pnpm exec expo export --platform web

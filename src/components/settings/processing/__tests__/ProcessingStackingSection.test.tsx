@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ProcessingStackingSection } from "../ProcessingStackingSection";
+import { PROFILE_PRESETS } from "../../../../lib/stacking/starDetection";
 
 const mockSettingsState = {
   defaultStackMethod: "sigma",
@@ -19,6 +20,7 @@ const mockSettingsState = {
   setStackingUseAnnotatedForAlignment: jest.fn(),
   setStackingRansacMaxIterations: jest.fn(),
   setStackingAlignmentInlierThreshold: jest.fn(),
+  applySettingsPatch: jest.fn(),
   resetSection: jest.fn(),
 };
 
@@ -111,13 +113,23 @@ describe("ProcessingStackingSection", () => {
     expect(mockSettingsState.resetSection).toHaveBeenCalledWith("stacking");
   });
 
-  it("renders and applies the detection profile picker", () => {
+  it("applies the selected detection profile's full preset, not just the label", () => {
     require("../../../../app/settings/__tests__/testUtils").mockPicker.activePicker =
       "stackingDetectionProfile";
 
     render(<ProcessingStackingSection />);
     fireEvent.press(screen.getByTestId("picker-option-settings.stackingDetectionProfile-accurate"));
 
-    expect(mockSettingsState.setStackingDetectionProfile).toHaveBeenCalledWith("accurate");
+    const preset = PROFILE_PRESETS.accurate;
+    expect(mockSettingsState.applySettingsPatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stackingDetectionProfile: "accurate",
+        stackingDetectSigmaThreshold: preset.sigmaThreshold,
+        stackingDetectMaxStars: preset.maxStars,
+        stackingBackgroundMeshSize: preset.meshSize,
+        stackingDetectApplyMatchedFilter: preset.applyMatchedFilter,
+        stackingMaxEllipticity: preset.maxEllipticity,
+      }),
+    );
   });
 });

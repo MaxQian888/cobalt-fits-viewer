@@ -182,13 +182,6 @@ describe("UpdateChecker", () => {
     expect(screen.getByText(/2d/)).toBeTruthy();
   });
 
-  it("renders licenses button", () => {
-    render(<UpdateChecker />);
-
-    expect(screen.getByText("settings.licenses")).toBeTruthy();
-    expect(screen.getByText("settings.licensesDetail")).toBeTruthy();
-  });
-
   it("renders status icons based on state", () => {
     mockUseAppUpdate.status = "upToDate";
     render(<UpdateChecker />);

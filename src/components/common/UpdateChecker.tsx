@@ -4,7 +4,6 @@
  */
 
 import { View, Text } from "react-native";
-import { useRouter } from "expo-router";
 import { Button, Card, Separator, Spinner, useThemeColor } from "heroui-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -14,7 +13,6 @@ import { useHapticFeedback } from "../../hooks/common/useHapticFeedback";
 
 export function UpdateChecker() {
   const { t } = useI18n();
-  const router = useRouter();
   const haptics = useHapticFeedback();
   const successColor = useThemeColor("success");
   const dangerColor = useThemeColor("danger");
@@ -176,35 +174,16 @@ export function UpdateChecker() {
             </Text>
           )}
 
-          {/* Download progress indicator */}
+          {/* Download progress indicator — expo-updates exposes no progress events,
+              so this is an indeterminate shimmer, not a literal percentage. */}
           {status === "downloading" && (
             <View className="mt-2">
               <View className="h-1.5 w-full rounded-full bg-muted/20">
-                <View className="h-1.5 w-1/2 rounded-full bg-accent animate-pulse" />
+                <View className="h-1.5 w-full rounded-full bg-accent animate-pulse" />
               </View>
             </View>
           )}
         </View>
-
-        <Separator />
-
-        {/* Licenses */}
-        <Button
-          testID="e2e-action-settings__about-open-licenses"
-          variant="ghost"
-          className="w-full justify-between px-0"
-          onPress={() => router.push("/settings/licenses")}
-          accessibilityRole="button"
-          accessibilityLabel={t("settings.licenses")}
-        >
-          <View className="flex-row items-center gap-3">
-            <Ionicons name="document-text-outline" size={18} color={mutedColor} />
-            <Button.Label className="text-sm text-foreground">
-              {t("settings.licenses")}
-            </Button.Label>
-          </View>
-          <Text className="text-xs text-muted">{t("settings.licensesDetail")}</Text>
-        </Button>
       </Card.Body>
     </Card>
   );

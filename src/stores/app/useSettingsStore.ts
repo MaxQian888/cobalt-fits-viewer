@@ -554,11 +554,16 @@ const SECTION_KEYS: Record<SettingsSection, Array<keyof SettingsDataState>> = {
     "histogramHeight",
     "pixelInfoDecimalPlaces",
   ],
+  // NOTE: only keys actually shown on the Gallery settings screen belong here —
+  // resetSection("gallery") must not silently wipe settings surfaced elsewhere.
+  // thumbnailCacheMaxSizeMB lives on the Storage screen; importDestination* are
+  // sticky defaults owned by the folder/ZIP import sheet. Both still reset via
+  // resetToDefaults(). SECTION_KEYS is consumed only by resetSection (backup uses
+  // SETTINGS_DATA_KEYS), so trimming here is safe.
   gallery: [
     "defaultGridColumns",
     "thumbnailQuality",
     "thumbnailSize",
-    "thumbnailCacheMaxSizeMB",
     "defaultGallerySortBy",
     "defaultGallerySortOrder",
     "thumbnailShowFilename",
@@ -567,9 +572,6 @@ const SECTION_KEYS: Record<SettingsSection, Array<keyof SettingsDataState>> = {
     "thumbnailShowExposure",
     "fileListStyle",
     "fileListGridColumns",
-    "importDestinationMode",
-    "importDestinationGroupId",
-    "importPreserveStructure",
   ],
   stacking: [
     "defaultStackMethod",
